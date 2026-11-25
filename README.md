@@ -90,7 +90,7 @@ OpenCode 2의 플러그인 CLI로 GitHub에서 바로 설치합니다. clone이�
 - git: GitHub에서 플러그인 설치, omo 메모리 저장소.
 - 선택 (없으면 그 기능만 빠짐, omo와 같은 조건)
   - ast-grep CLI `sg`: `ast_grep` MCP. `npm i -g @ast-grep/cli`나 `brew install ast-grep`, 또는 `OMO_AST_GREP_SG_PATH`에 바이너리 경로.
-  - 언어 서버: 편집 후 LSP 진단과 `lsp_*` 툴. TypeScript는 `npm i -g typescript-language-server typescript` (프로젝트에 TypeScript 7만 있으면 진단이 나오지 않음, 아래 "확인한 사실" 참고).
+  - 언어 서버: 편집 후 LSP 진단과 `lsp_*` 툴. TypeScript 5 이하는 `npm i -g typescript-language-server typescript`. TypeScript 7 프로젝트는 lsp-daemon이 프로젝트의 `tsc --lsp`를 직접 쓰므로 따로 설치할 것이 없습니다.
   - `gh`: explore·librarian의 GitHub 조회.
   - 네트워크: context7·grep_app 원격 MCP, comment-checker 바이너리 첫 다운로드(못 받으면 주석 검사만 꺼짐).
 
@@ -184,7 +184,7 @@ OMO_E2E_KEEP=1 bun run test:e2e:stub                                            
 - `test:e2e:stub`의 대역 모델은 모델 id가 `glm-5.3-flash-free`라 프리셋·카테고리 경로가 실제 glm과 같고, 프롬프트의 JSON 지시를 그대로 수행합니다(`tests/e2e/stub-provider.ts`). 플러그인 동작은 확인하지만 실제 모델이 지시를 따르는지는 `test:e2e`만 확인합니다.
 - `opencode`가 아닌 provider를 고르면 실제 OpenCode에 저장된 그 provider의 자격 증명을 읽기 전용으로 가져와 `credential.create` API로 샌드박스 서버에 등록합니다. OAuth는 access 토큰만 넘기고 refresh 토큰은 비웁니다(샌드박스가 토큰을 갱신하면 실제 로그인이 풀리므로). access 토큰이 1시간 안에 만료되면 시작하지 않습니다.
 - OpenCode 무료 모델은 머신(또는 IP) 단위로 하루 사용량이 정해져 있고 00:00 UTC에 초기화됩니다. 한도에 걸리면 `test:e2e`는 남은 시간과 함께 실패합니다.
-- LSP 테스트는 dev 의존성 `typescript-tsserver`(`npm:typescript@^5`)를 픽스처의 `node_modules/typescript`로 씁니다. TypeScript 7에는 `typescript-language-server`가 찾는 `tsserver.js`가 없어서, TypeScript 7만 있는 프로젝트(이 저장소 포함)에서는 TypeScript 편집 후 진단이 "TypeScript 설치를 찾을 수 없음"만 냅니다.
+- LSP 테스트는 dev 의존성 `typescript-tsserver`(`npm:typescript@^5`)를 픽스처의 `node_modules/typescript`로 씁니다. TypeScript 7 프로젝트(이 저장소 포함)에서는 lsp-daemon(omo 5.1.83 번들)이 `typescript-language-server` 대신 프로젝트의 `tsc --lsp`로 진단합니다. omo 5.1.48 번들은 TypeScript 7에 `tsserver.js`가 없어 "TypeScript 설치를 찾을 수 없음"만 냈습니다.
 
 ## 옮기지 않은 것과 OpenCode 2에서 달라지는 것
 

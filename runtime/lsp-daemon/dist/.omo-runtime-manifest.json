@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "version": "0.1.0",
-  "inputDigest": "sha256:68df9b036d4a9b1b5e6c649b743fef73fa8196df8a93e2f7ea528703378817f9",
+  "inputDigest": "sha256:e081dfcb2e5e2ec493f196011dbfa632241e8d21ae77555b42e3c6d7ba6f3261",
   "outputs": [
     {
       "path": "cli.d.ts",
@@ -9,7 +9,7 @@
     },
     {
       "path": "cli.js",
-      "sha256": "e9b41aa36fc4e3ed93e3b9f3f3d6fded5fe6e0b987110baab9764aceaa5c9579"
+      "sha256": "71b18ffdd1cf56a4d83d957059d063c61a24d34903aae9c9accc713ed8f736a0"
     },
     {
       "path": "client.d.ts",
@@ -17,7 +17,7 @@
     },
     {
       "path": "client.js",
-      "sha256": "3c234c5542c2ff70259374683f6a8d333709bb40cffbae01435b656e5b501d49"
+      "sha256": "ed3544a797d33d506b61ad99846ef924031680ccb9daa1b93c1e159bd34fe5c0"
     },
     {
       "path": "daemon-client.d.ts",
@@ -65,7 +65,7 @@
     },
     {
       "path": "index.js",
-      "sha256": "6352a12d62a68bda92ab9e1e90ff36292841374d4f6aae31ad6e875bd0e98e21"
+      "sha256": "529aeb946b53ccf5fa2f3bd47f16f9f3b0993d9c6d9d449056c61321ff82fb39"
     },
     {
       "path": "ipc-protocol.d.ts",
