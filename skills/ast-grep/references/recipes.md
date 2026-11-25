@@ -5,9 +5,9 @@ Every pattern in this file has been verified against the canonical syntax. They 
 Use them with the helper:
 
 ```bash
-ast-grep-helper search '<PATTERN>' --lang <LANG> [path]
-ast-grep-helper replace '<PATTERN>' '<REWRITE>' --lang <LANG> [path]   # dry-run
-ast-grep-helper replace '<PATTERN>' '<REWRITE>' --lang <LANG> [path] --apply
+ast-grep-helper search '<PATTERN>' [path] --lang <LANG>
+ast-grep-helper replace '<PATTERN>' '<REWRITE>' [path] --lang <LANG>   # dry-run
+ast-grep-helper replace '<PATTERN>' '<REWRITE>' [path] --lang <LANG> --apply
 ```
 
 Or directly:

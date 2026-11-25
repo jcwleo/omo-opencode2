@@ -110,7 +110,7 @@ A single-file Python 3 stdlib wrapper. Same on every OS. The agent's default ent
 ### `search` — find all matches of a pattern
 
 ```bash
-python3 scripts/ast_grep_helper.py search 'console.log($MSG)' --lang ts src/
+python3 scripts/ast_grep_helper.py search 'console.log($MSG)' src/ --lang ts
 ```
 
 Validates the pattern offline first. If the pattern looks like regex (`\w`, `.*`, `|`, etc.) the helper exits with a hint and never calls `sg` — saves a round-trip. Pass `--force` to skip validation.
@@ -125,10 +125,10 @@ Flags:
 
 ```bash
 # Dry-run preview (default — no files mutated)
-python3 scripts/ast_grep_helper.py replace 'console.log($MSG)' 'logger.info($MSG)' --lang ts src/
+python3 scripts/ast_grep_helper.py replace 'console.log($MSG)' 'logger.info($MSG)' src/ --lang ts
 
 # Actually apply
-python3 scripts/ast_grep_helper.py replace 'console.log($MSG)' 'logger.info($MSG)' --lang ts src/ --apply
+python3 scripts/ast_grep_helper.py replace 'console.log($MSG)' 'logger.info($MSG)' src/ --lang ts --apply
 ```
 
 The helper:
@@ -240,11 +240,11 @@ If the user says "find all" or "every", default to ast-grep when the target is s
 
 A bad pattern silently rewrites the wrong thing. The helper's `replace` defaults to dry-run for this reason. The flow is:
 
-1. Search to confirm matches: `helper search '<pattern>' --lang X .`
-2. Dry-run rewrite: `helper replace '<pattern>' '<rewrite>' --lang X .` (no `--apply`)
+1. Search to confirm matches: `helper search '<pattern>' . --lang X`
+2. Dry-run rewrite: `helper replace '<pattern>' '<rewrite>' . --lang X` (no `--apply`)
 3. Inspect the dry-run summary: number of matches, files affected, the per-location preview.
 4. If wrong: refine pattern, go back to step 1.
-5. If right: `helper replace '<pattern>' '<rewrite>' --lang X . --apply`.
+5. If right: `helper replace '<pattern>' '<rewrite>' . --lang X --apply`.
 
 Never apply a rewrite that you have not first dry-run.
 
