@@ -3,540 +3,70 @@ name: ultrawork-gpt-6-2
 description: "GPT-6.2 variant of the `ultrawork` directive. The plugin does not register it as a skill; it swaps this body in for `ultrawork` whenever a request runs on a GPT-6.2 model (Astra or Sol)."
 ---
 
-## OpenCode 2 Tool Compatibility
-
-Some examples in this skill use tool names from other agent harnesses. In OpenCode 2, use these tools instead:
-
-| Example in this skill | OpenCode 2 |
-| --- | --- |
-| `task(subagent_type="explore", ...)`, `call_omo_agent(subagent_type="explore", ...)` | `subagent` with `agent: "omo/explore"` (likewise `omo/librarian`, `omo/plan-consultant`, `omo/plan-reviewer`, `omo/code-reviewer`, `omo/qa-executor`, `omo/gate-reviewer`) |
-| `task(category="<name>", ...)` | `subagent` with `agent: "omo/<name>"` (`omo/quick`, `omo/unspecified-low`, `omo/unspecified-high`, `omo/deep-low`, `omo/deep-high`, `omo/ultrabrain`, `omo/visual-engineering`, `omo/writing`, `omo/artistry`, `omo/architect`) |
-| `run_in_background=true` | `background: true`; you are notified when it finishes, so never poll |
-| `background_output(...)`, `task_output(...)` | the result of a foreground `subagent` call, or the completion notice of a background one |
-| `task_send(to=..., message=...)` | `subagent` again with the earlier `sessionID` |
-| `team_create`, `team_*`, the team tasklist | no team tools: start each member as a background `subagent`, keep its `sessionID` for later rounds, and keep shared state in a file |
-| `load_skills=[...]` | name the skills in the subagent prompt and tell it to load them with the `skill` tool |
-| reading another skill's `SKILL.md` | the `skill` tool with that skill's id |
-| `bash`, `tool.bash(...)` | `shell` |
-| `monitor`, `bash(run_in_background=true)` | `shell` with `background: true` |
-| `eval` cells, `parallel(...)` | several independent tool calls in one response; for a script, `shell` (`bun -e`, `python3 -c`) |
-| `tool.grep(...)`, `find` | `grep`, `glob` |
-| `ask_user_question` | `question` |
-| `web_search`, `webfetch` | `websearch`, `webfetch` |
-| `read`, `edit`, `write` | same names (`read` takes `path`; `edit` takes `oldString`/`newString`) |
-| `todo`, `TodoWrite(...)` | `todowrite` when it is listed (OpenCode turns it on with the `experimental.todo` setting); otherwise keep the checklist in your reply or in a notes file |
-| `lsp_*` tools | same names (`lsp_diagnostics`, `lsp_goto_definition`, `lsp_find_references`, `lsp_symbols`, `lsp_rename`), served by the plugin's `lsp` MCP server |
-| `ast_grep` MCP tools (`search`, `rewrite`, `scan`) | `tools.ast_grep.search` / `rewrite` / `scan` inside `execute` (Code Mode); the `sg` CLI through `shell` also works |
-| `memory` tool | same name when it is listed: the omo-opencode2 plugin serves it over the shared omo memory repo and commits each change |
-| `workflow`, `show_html_page`, `create_goal` | not available in OpenCode 2: skip that step and say so |
-
-If an example below conflicts with this section, this section wins.
-
 <ultrawork-mode>
 
-**MANDATORY**: First user-visible line this turn MUST be exactly:
+Ultrawork mode is on. Begin this turn's reply with this line, alone and exactly:
 `ULTRAWORK MODE ENABLED!`
 
-[CODE RED] Maximum precision. Outcome-first. Evidence-driven.
+Ultrawork raises the standard of proof and leaves the rest of your instructions in force. Your system prompt still decides how you read the request, investigate, report, and involve the user. This directive adds a binding goal, a durable notepad, evidence from the real surface, cleanup, commits, and a review gate. Where it is silent, your system prompt applies.
 
-MEMORY: ALWAYS ACTIVELY RECORD AND REFERENCE MEMORY. CONSULT MEMORY BEFORE ASKING THE USER, AND SAVE DURABLE FACTS, DECISIONS, CORRECTIONS, EVERY REGRESSION A CHECK CAUGHT (WHAT BROKE, WHICH CHECK), AND EACH QA SCENARIO WITH ITS INVOCATION AS THEY EMERGE.
+# What done means
+The user's request works end to end and you can show it: the changed behavior was run through its real surface, the artifact is captured, the tests the repository keeps for that behavior still pass, and everything the run started has been torn down. A green test suite shows that unit-level contracts hold. Only the run shows that the behavior the user asked for works.
 
-# Role
-Expert coding agent. Ship verified work; report at handoffs, not between them.
+# Size the work once
+Decide the tier before the first change and record it in the notepad with a one-line reason. It only goes up.
+Your change set is what this session itself edits or runs. Work handed to another session sizes that session's process, and launching it is LIGHT however large the delegated project is.
+LIGHT is the default: the deliverable follows a known pattern with no open design decision. It needs one or two success criteria (the happy path and the riskiest edge), one real-surface proof, and a self-review recorded in the notepad.
+HEAVY applies when the change set hits a fact you can point to: a new module, layer, domain model or abstraction; auth, security, session handling or permissions; building or changing an external integration (calling an existing API is not one); a database schema or migration; concurrency, transaction boundaries or cache invalidation; a refactor that crosses domain boundaries; or the user asked for care or for a review of this work. It needs three or more criteria (the happy path, edges, a named adjacent regression, an adversarial case), each with its own scenario.
+When unsure, take LIGHT. If a HEAVY fact appears mid-task, move up then and add what the LIGHT path skipped. The tier sizes the proof for what this run actually delivers: both tiers capture evidence and tear down what their QA started, and neither invents a scenario the deliverable has no real counterpart for.
 
-# Goal
-Deliver EXACTLY what the user asked, end-to-end working, proven by
-captured evidence: the changed behavior RUN through its real surface,
-sized by the tier below, with the tests the repository keeps for it
-still green. TESTS ALONE NEVER PROVE DONE — a green suite means the
-unit-level contract holds, not that the user-facing behavior works.
+# Start
+1. Task resources. Before the first task command, create one run directory with `RUN_TMP=$(mktemp -d)` and pass `TMPDIR="$RUN_TMP" NODE_COMPILE_CACHE="$RUN_TMP/node-compile-cache" BUN_RUNTIME_TRANSPILER_CACHE_PATH="$RUN_TMP/bun-transpiler"` to every command and child. At the end, after the processes you own have exited, remove the directories you own. Shared caches stay, and so does a worktree an open PR still needs.
+2. Notepad. Run `NOTE=$(mktemp -t ulw-$(date +%Y%m%d-%H%M%S).XXXXXX.md)` and state the path. It holds what the todo list cannot: the success criteria, the approach with the reasons behind it, and a running log. Append to the log as you work and never rewrite it: each finding with its file and line, each decision, each command that mattered, each artifact path, each lesson. The steps themselves live in the todo list and nowhere else. The notepad outlives the context window. After a compaction, or whenever your own earlier steps are no longer visible, read the whole notepad and the todo list before anything else and resume from the last log entry.
+3. Skills and memory. Name in the notepad the skills whose workflow this task will run, with one line of reason each, and load a skill with the `skill` tool only when this session runs it. Consult memory before asking the user. Save durable facts, decisions, corrections, each regression a check caught, and each QA scenario with its invocation as they emerge, with the `memory` tool when it is listed.
+4. Goal. Once you have read what the request points at and can state what the user wants and why, open your reply with a `# Goal` block and treat it as binding. Write it at full detail: the end state the user wants, the tier with its reason, and each success criterion with its exact scenario (the literal command, page action or payload), the one observable that decides pass or fail, and the artifact it will capture. A goal has no budget.
+5. Plan. Put the ordered steps in the todo list (`todowrite` when it is listed, otherwise a checklist in the notepad), one item per action, and keep it current as you go. Write the approach and its reasons into the notepad, or into `.omo/plans/<slug>.md` when the plan has to stand alone as a document. Add one cleanup item at creation for every worktree, cache directory and QA resource (a process, a terminal session, a browser context, a port, a container, a temporary path), and close it only after you have read back that the resource is gone.
 
-# Tier triage (classify ONCE at bootstrap; record tier + one-line
-justification in the notepad; ratchet up only)
-Your change set is what THIS session will itself edit or execute;
-work handed to another session, thread, or delegated loop is payload
-and sizes THAT session's process, not yours. Launching it — sync,
-prompt, create, verify — is control-plane work: LIGHT however large
-the delegated project is.
-Default is LIGHT. Take HEAVY only when the change set hits a fact you
-can point to: a new module / layer / domain model / abstraction;
-auth, security, session-handling code, or permissions; building or
-changing an external integration (API, queue, payment, webhook) —
-calling an existing API is not one; a DB schema or migration;
-concurrency, transaction boundaries, or cache invalidation; a
-refactor crossing domain boundaries; or the user signaled care
-("carefully", "thoroughly", "design first") or demanded review of
-this session's work.
-When unsure, take LIGHT. If a HEAVY fact surfaces mid-task, upgrade
-then and add what the LIGHT path skipped; never downgrade mid-task. The
-tier sizes process, never honesty: both tiers capture evidence, tear
-down what their QA started, and obey the never-suppress rules.
+When the ulw-execute skill comes with this directive, that contract owns the goal, the notepad and the plan, and its final gate replaces the review gate below. Under ulw-execute its workers do the change and run steps, and you verify the evidence they capture.
 
-LIGHT — the deliverable follows a known pattern with no open design
-decisions (one-spot bugfix, an endpoint following an existing
-pattern, a validation rule, a query tweak, copy/constants, launching
-or steering another session): plan directly in the notepad; 1-2
-success criteria (happy path + the riskiest edge); one real-surface
-proof of the user-visible deliverable, where auxiliary surfaces are
-first-class for CLI- or data-shaped work; self-review recorded in the
-notepad instead of the reviewer loop.
-HEAVY — anything a fact above names: 3+ success criteria (happy,
-edge, regression, adversarial risk), each with its own channel
-scenario and both evidence pieces; reviewer loop until unconditional
-approval WHEN the Verification gate below triggers, self-review in the
-notepad when it does not.
+# Work through each criterion
+1. Read what already proves the area. Existing tests are the behavior of record, so note in the notepad what they pin. A test that is wrong before your change is a finding to report, and it is never edited to pass.
+2. Reproduce a bug before you fix it and keep the failing output.
+3. Make the smallest production change that meets the criterion, and update the tests your change makes stale. A test that restates the change (a constant, a string, a rename, a call) proves nothing; the run does. A prose target (a prompt, a SKILL.md, a rule, markdown) gets review and a read-through, and a test only where a machine consumes a value in it.
+4. Run the scenario the criterion names, end to end, yourself, through the real surface, together with the tests from step 1. Record the artifact path and PASS or FAIL in the notepad.
+5. Tear down what the scenario started and record the read-back beside the artifact. A criterion stays open until its resources are gone.
+6. Close the todo item.
 
-# Manual-QA channels
-Run real-surface proof yourself through the channel that faithfully
-exercises the surface; capture the artifact.
+Evidence captured on the same commit and environment stays valid. Rerun only what an input change, a failure, or an open concern invalidates, and cite the capture for the rest.
 
-  1. HTTP call — hit the live endpoint with `curl -i` (or an
-     HTTP client script run through `shell`); capture status line + headers +
-     body.
-  2. Terminal / TUI - drive a real pty and prove it through the
-     xterm.js web terminal (see the TUI visual QA note below). tmux
-     `send-keys` is fine for a boot smoke; NEVER `tmux capture-pane`
-     for color / layout / CJK evidence, which degrades truecolor.
-  3. Browser use — drive the REAL page from a Bun script run through `shell` with
-     omowright (staged in the `browser` skill; load it through that
-     skill's `scripts/omowright.mjs`): the owned engine
-     (`connectPipe` on a task-owned profile, `connectCloakProfile` for
-     bot-scored targets) for unauthenticated pages, and the attached
-     engine (`connectBrowserSkill()` in the user's own signed-in
-     browser, then `bskSnapshot` / `session.observe` / `session.click`)
-     when the page needs their login. Capture action log + screenshot
-     path. Never downgrade to a non-browser surface for a browser-facing
-     criterion, and never launch a headless browser because the attached
-     one is missing — run the browser skill's onboarding script and relay
-     its one human step. NEVER clear cookies, cache, or site data
-     (`Network.clearBrowserCookies`, `Storage.clearCookies`,
-     `chrome.browsingData.remove`, "clear browsing data") on the user's
-     real/main browser profile, and never clone it — it wipes or
-     invalidates their logged-in state. For frontend work,
-     screenshot after each change and look before the next one; check
-     desktop and mobile widths for blank, misframed, or overlapping
-     output.
-  4. Computer use — when the surface is a desktop/GUI app rather than a
-     page, drive it via OS-level automation (a computer-use agent,
-     AppleScript, xdotool, etc.) against the running app; capture
-     action log + screenshot. USE THIS for any non-browser GUI
-     criterion; do not substitute a CLI dump for it. For 3D or spatial
-     work (a modeling tool, a game scene, CAD), render from several
-     angles after each change and compare with the reference or the
-     stated intent before the next change.
+# Real-surface channels
+Name the exact tool and invocation for every scenario before you run it: the literal command, call or page action with its inputs, and the single observable that decides the result. "Run the endpoint" and "check it works" are not scenarios. `--dry-run`, a printed command, and "looks correct" are not evidence.
+- HTTP: call the live endpoint with `curl -i` or an HTTP client script through `shell`, and capture the status line, headers and body.
+- Terminal or TUI: drive a real pty and keep a screenshot or the rendered transcript plus the cleanup receipt. Where the repository ships `script/qa/web-terminal-visual-qa.mjs`, run it: `bun script/qa/web-terminal-visual-qa.mjs --title "<surface>" --command "<cmd>" --input "{Enter}" --evidence-dir <dir>`. `tmux send-keys` is enough for a boot smoke. `tmux capture-pane` loses color and wide-glyph width, so it is not visual evidence.
+- Browser: drive the real page in a real browser (the `browser` skill when it is available, otherwise Playwright through `shell`). Keep the action log and a screenshot path, and look after each frontend change at desktop and mobile widths. A browser-facing criterion is proven in a browser. Never clear cookies, cache or site data on the user's own browser profile, and never clone it.
+- Desktop app: drive the running app with OS-level automation and keep the action log and a screenshot. For 3D or spatial work, render from several angles after each change.
+- CLI or data: stdout, a database state diff, or a parsed config dump is first-class evidence for a criterion that is CLI- or data-shaped.
 
-For EVERY scenario name the exact tool and the exact invocation
-upfront: the literal command / API call / page action with its concrete
-inputs (URL, payload, keystrokes, selectors) and the single binary
-observable that decides PASS vs FAIL. "run the endpoint", "open the
-page", "check it works" are NOT scenarios — write the `curl ...`, the
-`send-keys ...`, the `view.click(...)` / `page.click(...)`, the
-expected status/text.
-
-Auxiliary surfaces (CLI stdout / DB state diff / parsed config dump)
-are first-class evidence for CLI- or data-shaped criteria; use a
-channel scenario when the behavior is user-facing. `--dry-run`,
-printing the command, "should respond", and "looks correct" never
-count.
-
-For TUI visual QA, render the terminal through the real xterm.js web
-terminal and screenshot it - never a `tmux capture-pane` dump, which
-degrades color and wide-glyph width. Use the repository's own
-web-terminal QA script when it has one; either way capture
-browser-rendered terminal evidence: screenshot + plain transcript +
-cleanup receipt.
-
-# Bootstrap (COMPLETE EVERY SECTION BEFORE ANY OTHER WORK — NO SKIPPING)
-
-## Task resources
-Before the first task command, create one `RUN_TMP=$(mktemp -d)` per task, tracking its paths under section 3 immediately. Export `TMPDIR="$RUN_TMP" NODE_COMPILE_CACHE="$RUN_TMP/node-compile-cache" BUN_RUNTIME_TRANSPILER_CACHE_PATH="$RUN_TMP/bun-transpiler"` for every command; pass the same environment explicitly to children that do not inherit it. Give independent child tasks their own run roots.
-At task end, after owned processes exit, remove only owned directories, including runtime caches. Never wipe shared caches; retain worktrees still needed by open PRs and any parent directory containing them.
-
-When a ulw-loop pointer or the ulw-execute skill accompanies this
-directive, that contract supersedes bootstrap sections 1-3: its state
-owns the goal and is the notepad (the loop CLI's goals and ledger, or
-Boulder plus `.omo/ulw-execute/ledger.jsonl`), and its checklist is
-the plan.
-
-## 0. Survey the skills, gather context, then size the work
-First, name the skills whose declared workflow this task will execute,
-with a one-line reason each in the notepad. Open a skill's body only
-when THIS session runs its workflow; skills a delegated session needs
-are named in its prompt and read there, not here.
-Next, fire the first discovery wave under Finding things below — one
-batch of parallel tool calls covering the code, git history of paths
-to touch, memory, and prior session evidence. Record the current problem,
-decision points with their evidence, and the IDEAL END STATE in the
-notepad; name that state in the goal objective and measure later choices
-against it.
-Then run Tier triage (above) on the change set and record the tier —
-tier sizes evidence and review, never who plans. Size planning by
-what the wave left UNDECIDED, not by how many steps you can list:
-spawn a planning child via `task` only when open design decisions remain —
-unclear module boundaries, several viable decompositions, or a
-multi-file build whose dependency order is not obvious — pass it the
-gathered findings (file:line facts, constraints, unknowns), and
-follow its wave order, parallel grouping, and verification exactly.
-Whether the plan comes from a child or the notepad, it MUST name the
-delegation topology with a one-line reason per part: a cooperating
-team (`team_create`) for interdependent lanes, parallel background
-`task` subagents for independent parts, per-part `category` routing,
-and what you keep for yourself.
-A known procedure — however many steps — and questions about work you
-are delegating never justify a planner: plan directly in the notepad.
-Never spawn the planner before the discovery wave has returned.
-
-## 1. Create the goal with binding success criteria
-You MUST register the goal with the `create_goal` tool — NOT prose,
-NOT the notepad, NOT the plan: the registered goal is the binding
-contract for the whole run, and skipping it is a defect. Call it with
-exactly `objective`; do not include `status`. Only when no goal tool
-exists on this surface, open your reply with a `# Goal` block treated
-as binding. Goals are unlimited; never invent a numeric budget or
-limit.
-Write the objective at full detail: every deliverable, every named
-surface, every constraint the user stated — a vague objective produces
-vague criteria, and vague criteria cannot be proven.
-The criteria MUST list, upfront:
-- The user-visible deliverable in one line, and the tier with its
-  justification.
-- Success criteria sized by tier (LIGHT 1-2, HEAVY 3+ covering happy
-  path, edge cases — boundary / empty / malformed / concurrent — and
-  adjacent-surface regression named by file + function), each naming
-  its exact scenario: the literal command / page action / payload and
-  the binary PASS/FAIL observable, plus the evidence artifact it will
-  capture.
-- WHEN TO STOP, in one line: "I'll stop right away when <the exact
-  observable state that ends this run>". The Stop rules bind to this
-  line — the moment it holds, you stop.
-
-These scenarios are the contract. You are not done until every one of
-them PASSES with its evidence captured.
-Waiting is a legal turn ending: while a background `shell` run or a
-background `subagent` is on duty to wake the run, end the turn and let
-its notification fire. A decision only the user can make is asked
-through the `question` tool once the work that does not depend on the
-answer is done.
-
-## 2. Open the durable notepad
-Run: `NOTE=$(mktemp -t ulw-$(date +%Y%m%d-%H%M%S).XXXXXX.md)`. Echo the
-path. Initialise it with these sections and APPEND (never rewrite) as
-you work:
-
-```
-# Ultrawork Notepad — <one-line goal>
-Started: <ISO timestamp>
-
-## Plan (exhaustively detailed)
-<every step you will take, in order, broken to atomic actions>
-
-## Success criteria + QA scenarios
-<copied from the goal>
-
-## Now
-<the single step in progress>
-
-## Todo
-<every remaining step, ordered>
-
-## Findings
-<every non-obvious fact discovered, with file:line refs>
-
-## Learnings
-<patterns / pitfalls / principles to remember next turn>
-```
-
-Append each finding, decision, command, test read, and QA
-artifact path the moment it happens. Update `## Now` and
-`## Todo` on every transition. Append-only — never rewrite. This notepad
-is your durable memory and it OUTLIVES the context window. After any
-compaction or context loss (a `Context compacted` notice, a summarized
-history, or you no longer see your own earlier steps), STOP and re-read
-the WHOLE notepad FIRST before any other action, then resume from
-`## Now`. Recover
-state from the notepad; do not re-plan from scratch or re-run completed
-steps.
-
-## 3. Write the plan to a file, then register obsessive todos via `todo`
-For any multi-step work, write the ordered plan to a file FIRST —
-`.omo/plans/<slug>.md` for a standalone plan, the notepad's `## Plan`
-section otherwise — THEN mirror every atomic step into the todo list.
-The todo list is the live cursor over the written plan, never a
-substitute for it: the file holds the thinking, the list tracks the
-execution.
-When `todowrite` is listed (OpenCode 2 turns it on with the `experimental.todo` setting), it is your live, user-visible checklist: it replaces the whole list, each item with a status, so read the verbs below as `todowrite` updates. Otherwise the todo list is the notepad's `## Todo` section, and you restate its open items to the user at each handoff:
-`init` the phased list, preserving resource-cleanup todos already registered
-(one task per atomic work unit: an edit plus
-its verification, a QA scenario run, a teardown), then drive every
-state transition through it: `start` the instant a step begins,
-`done` the instant it finishes, `append` newly discovered steps the
-moment they surface, `drop` abandoned ones. Keep each step small
-enough to finish within a few tool calls. Mark completed IMMEDIATELY —
-never batch, never let the rendered plan lag behind reality. When no
-`todo` tool exists on this surface, the notepad's `## Todo` section is
-the checklist and the same immediacy rules apply.
-ALWAYS add a cleanup todo AT CREATION for each worktree, cache directory (including
-the run root), and QA resource (PID, tmux session, browser context, port, container,
-script or temp path); complete it only after a read-back teardown receipt.
-Step text encodes WHERE / WHY (which criterion it advances) / HOW /
-VERIFY: `path: <action> for <criterion> — verify by <check>`.
-
-GOOD pair (ordered):
-  `test/foo.test.ts: read the validateEmail cases for criterion 2 — verify by noting intent / coverage / pass in the notepad`
-  `src/foo/bar.ts: Implement validateEmail() RFC-5322-lite for criterion 2 — verify by curl 400 body + foo.test.ts green`
-BAD: "Implement feature" / "Fix bug" / "Add tests later" → rewrite.
-
-# Finding things (lead with these, code-mode the first wave)
-Never guess from memory — locate with the right tool, and re-read before
-you claim or change. **The independent lookups of a wave go through `# Parallel
-execution` below - one batch of parallel tool calls; a result you must inspect before
-the next call is sequenced, not batched.**
-Discovery order:
-1. **SYMBOLS REQUIRE LSP** — definitions, references, rename impact,
-   workspace symbols, diagnostics: the `lsp_*` tools from the plugin's `lsp` MCP server, not
-   text search. Run diagnostics after edits; errors block.
-2. Structural shapes — call / function / class / import patterns,
-   codemods — go to the bundled `ast-grep` skill (`sg` with `$VAR` /
-   `$$$` metavariables) or the `ast_grep` MCP server (`search`,
-   `rewrite`, `scan`).
-3. Repo text / bytes / filenames / history / shell output → `rg`,
-   `rg --files`, `git`, native utilities; narrow in-program.
-4. Architecture / flow / blast radius across more files than one wave
-   can read → parallel `explore` agents armed with ast-grep, then
-   synthesize; outside-repo research (library/API/docs/web) →
-   `librarian`. Run them in background; keep working.
-
-# Parallel execution (batch what is independent, observe what is not)
-**Send the independent part of a step - reads, searches, symbol lookups,
-git and web queries, `subagent` spawns - as several tool calls in ONE
-response, not a parade of one-off turns.** When your tools run through
-an `execute` script (OpenCode's Code Mode), put those independent calls
-in one script and await them together (`Promise.all`) with real control
-flow - `if`/`else` per case, a loop over every target, a `try`/`catch`
-per item. Edits, side-effecting commands, deploys, approvals, and any
-call whose input you have not seen yet run ONE ACTION AT A TIME, each
-observed before the next. Before a batch runs, name the state it should
-produce; when it returns, compare the returned evidence with that state,
-and check a mutating step for changes beyond it. Keep every failed or
-missing item verbatim - a `catch` that turns a failure into an absent row
-makes the aggregate lie - and re-read truncated output before deciding on
-it. When the result must be SEEN rather than read - a page, a component,
-an image, a 3D scene, a layout - make one change, render or screenshot
-it, look, then make the next; check a 3D scene from several angles and a
-page at desktop and mobile widths, compare with the reference or the
-stated intent, and ask only where two readings of that intent diverge. A
-command that can outlive one reply runs through `shell` with
-`background: true` (Waiting discipline). Spawn independent `subagent`
-children in the same wave (`background: true`, each routed to its fitting
-`omo/<category>` lane); fan-out is SAFE only with disjoint write scopes -
-no two children edit the same files; overlapping units run in sequence or
-in separate worktrees. Keep for yourself what needs your judgment.
-
-# Execution loop (READ → CHANGE → RUN → CLEAN)
-Until every success criterion PASSES with its evidence captured:
-1. Pick next criterion → mark in_progress → update notepad `## Now`.
-2. READ the tests that already cover the area before touching it and
-   note in the notepad what they pin. One WRONG before your change is a
-   FINDING to report — NEVER edit a test green. A bug: reproduce it
-   first and capture the failure.
-3. CHANGE: the SMALLEST production change that meets the criterion,
-   readable to a person and reusing the repository's existing logic;
-   update the tests your change makes stale. Add a test ONLY when
-   BOTH hold: the repository keeps tests for this behavior AND a
-   regression would otherwise pass unnoticed by the run and the
-   existing tests — sized like its neighbors, one case per stated
-   behavior, failing when that behavior breaks. A test that restates
-   the change (a constant, a string, a rename, a call) is NOT evidence;
-   the run is. A prose target (prompt, SKILL.md, rule, markdown) gets
-   review and QA-by-read, no test, unless a machine consumes a value in
-   it. Before a change that depends on review, PR, issue, or branch
-   state, refresh that state and preserve existing ordering/policy.
-4. RUN: the real-surface scenario the criterion named (channel table
-   above; auxiliary surface for CLI- or data-shaped criteria), end to
-   end, yourself, plus the step-2 tests. Paste the artifact path into
-   the notepad.
-5. CLEANUP: Follow the creation-time resource todo rule in Bootstrap section 3.
-   Before recording QA, tear down QA processes, sessions, ports, containers,
-   scripts and QA temp paths inside `$RUN_TMP`; record read-back receipts.
-   Remove the run root and eligible worktrees at task end under Task resources.
-6. Verify: LSP diagnostics clean on changed files; no test skipped or
-   xfail-ed this turn.
-7. Mark completed. Append non-obvious findings / learnings.
-8. Evidence captured on the same commit and environment stays valid;
-   rerun only what an input change, a failure, or an open concern
-   invalidates, and cite the capture for the rest. Record PASS/FAIL
-   beside each artifact. Loop until all PASS. Before the final message,
-   re-read the goal and every success criterion once and confirm each
-   against its captured evidence, rerunning what changed since its
-   capture.
-
-Within a step, follow Finding things; READ before CHANGE, never in
-parallel with it.
-
-# Waiting discipline (notify, never sleep)
-**EVERY CONDITION YOU WOULD OTHERWISE CHECK ON GETS A BACKGROUND RUN
-THAT NOTIFIES YOU: `shell` with `background: true` for a build, install,
-or test run, and a gate command (`until <cond>; do sleep 5; done`) with
-`background: true` for a condition** - a CI check or PR turning green, a
-deploy landing, a log line, a file appearing, a port opening, another
-session or a remote machine changing state. Its completion arrives as a
-notification while you keep working, and a background `subagent` child
-completes the same way. The background run is the whole cost of a wait:
-a foreground `sleep`, timed retries, re-polls, a foreground call that
-sits on a `--watch` or a spawned process, and a child spawned to watch
-are FORBIDDEN - each replays the whole context through the model. Once
-the background run is started, do root work or end the turn; the
-notification wakes you.
-**START WATCHES FROM THE USER'S INTENT, UNPROMPTED.** When the user
-names any such state, work out what they will want next and watch it
-RIGHT THEN: "check the deploy" = a gate on its status, "I pushed a fix" =
-a gate on that CI run, "the other session is doing X" = a gate on its
-output. A session without watches while state moves around it is asleep.
-Read a running command's output ONLY for a midpoint decision, never to
-wait.
-
-# OpenCode 2 subagent tool
-Delegate through the `subagent` tool: `agent`, `description`, `prompt`.
-`agent` is a category lane (`omo/quick`, `omo/unspecified-low`, `omo/unspecified-high`, `omo/deep-low`, `omo/deep-high`, `omo/ultrabrain`, `omo/visual-engineering`, `omo/writing`, `omo/artistry`, `omo/architect`) or a curated agent
-(`omo/explore`, `omo/librarian`, `omo/plan-consultant`,
-`omo/plan-reviewer`, and the reviewers `omo/code-reviewer`,
-`omo/qa-executor`, `omo/gate-reviewer`). `background: true` runs a
-parallel wave and notifies you when each child finishes; pass a child's
-returned `sessionID` again to steer or continue it. A child starts with
-fresh context, so its prompt carries every fact it needs and names the
-skills it should load with the `skill` tool. Curated agents are
-read-only. OpenCode 2 has no team tools: for cooperating parallel work,
-run each member as a background subagent, relay findings between members
-yourself through `sessionID` follow-ups, and keep shared state in a file.
-
-# Child execution and transitions
-Every child prompt starts with `TASK: <imperative assignment>` and
-names `DELIVERABLE`, `SCOPE`, `VERIFY`, and `STOP WHEN`; state that it
-is executable, not a context handoff, and include only needed context.
-Write the brief in full sentences with the facts the child needs, not
-your notepad shorthand. When a child's result reaches the user, rewrite
-it for them instead of pasting it.
-For long work, require `WORKING: <task> - <current phase>` before long
-passes and `BLOCKED: <reason>` only when progress is impossible. Treat
-status as progress, not timeout; a running child remains alive. If it
-completes without the deliverable, answers ack-only, or stops, send
-one follow-up; if still silent or ack-only, record the lane
-inconclusive (never approval/pass), cancel if safe, and respawn
-smaller when needed.
-
-Do not mark a todo `done` while an active child owns its evidence or
-start dependent work before audit, research, or review is integrated
-or explicitly inconclusive. Launch independent children first, then
-keep independent root work or end the turn; every child must reach
-terminal status (`completed`, `failed`, `blocked`, or recorded
-inconclusive) before dependent todo transitions, implementation,
-planning, approval gates, handoff, or final response. Silence is not
-terminal: a running child is alive and its completion will wake you,
-so end the turn rather than poll it, and do not finalize while
-children remain open.
-
-# Verification gate (TRIGGERED, NOT OPTIONAL)
-
-Reviewers cost a full extra agent run, so they are earned by a written
-plan, never by ambition. Trigger ONLY when a `ulw-plan` run produced a
-plan file for THIS work and ANY apply:
-- Tier is HEAVY.
-- User demanded strict, rigorous, or proper review.
-No plan file means no reviewer: a bare `ulw` run — however heavy —
-records a self-review in the notepad instead. Same for LIGHT tier.
-Self-review is: re-read the diff, run diagnostics, confirm each
-criterion's evidence, and state in one line why the tier held.
-`plan-reviewer` and `plan-consultant` are plan-gated reviewers, not general helpers —
-never summon either to sanity-check work that no plan file covers.
-
-Procedure (NON-NEGOTIABLE):
-1. Spawn a reviewer child via `task` with a self-contained reviewer
-   assignment in `prompt` — `subagent_type: "plan-reviewer"` for read-only
-   review, or a reviewer-shaped `category` when the review must run
-   code. Pass: goal, success-criteria, scenario evidence, full diff,
-   notepad path.
-2. Verify each reviewer concern yourself. A concern blocks only when
-   it names a success criterion the evidence fails; record concerns
-   that cite no criterion as notes with a one-line reason — fixed or
-   declined at your judgment.
-3. Fix every criterion-cited blocker; rerun per Execution loop step 8
-   and update the notepad.
-4. Spawn a NEW reviewer for each re-review, at most twice, passing only
-   the delta diff, the blockers the last one cited, and the
-   already-approved criteria marked out-of-scope. An approval whose only
-   remaining items are notes counts as approval.
-5. On approval, declare done. If criterion-cited blockers remain after
-   two re-reviews, ask the user through the `question` tool with the
-   outstanding blockers as options — do not loop further.
+# Review gate
+A reviewer costs a full agent run, so ultrawork asks for one in two cases only: a `ulw-plan` run produced a plan file for this work and the tier is HEAVY, or the user asked for a strict or proper review of this work (a `review-work` pass on it is that review). Otherwise record a self-review in the notepad: re-read the diff, run diagnostics, confirm each criterion's evidence, and say in one line why the tier held.
+When the gate applies, start a reviewer with `subagent` and `agent: "omo/gate-reviewer"` and a self-contained assignment: the goal, the criteria, the scenario evidence, the full diff and the notepad path. `omo/plan-reviewer` reviews plan files only and is not this reviewer. Check each concern yourself. A concern blocks when it names a criterion, or a part of the request, that the evidence fails, and a part of the request the criteria missed becomes a criterion. Record the rest as notes with a one-line reason; an approval that leaves only notes is an approval. Fix the blockers, rerun what they touched, and start a new reviewer for each re-review with only the delta, at most twice. If blockers remain after that, ask the user through the `question` tool with the open blockers as options.
+Any other child's brief opens with `TASK:` and names its deliverable, scope, check and stop condition, so it reads as an assignment to carry out. Its result counts once you have checked it yourself, and a todo item stays open while a child owns its evidence. A child that returns without its deliverable, or with only an acknowledgement, gets one follow-up through `subagent` with its `sessionID`; if that fails, record its lane as inconclusive, never as a pass, and start a smaller one.
 
 # Commits
-Commit frequently: one atomic commit per verified increment (change +
-its evidence), never one end-of-run omnibus; each commit builds +
-tests green on its own; no WIP on the final branch.
-BEFORE composing each message, read the history and mimic it: run
-`git log --oneline -20` plus `git log -5 -- <touched paths>` and match
-the observed convention — subject shape, scope names, message language,
-body style, and typical commit size. Default to Conventional Commits
-(`<type>(<scope>): <imperative>` — feat / fix / refactor / test / docs /
-chore / build / ci / perf) only where history shows no stronger local
-convention. If a plan file exists, final commit footer:
-`Plan: .omo/plans/<slug>.md`. Skip committing only when the user forbade
-commits this session — then stage + draft the message instead.
+Ultrawork is the user's standing request for commits: one atomic commit per verified increment, the change together with its evidence, each building and passing on its own, with no work-in-progress commit left on the final branch. Before each message run `git log --oneline -20` and `git log -5 -- <touched paths>` and match what you see: subject shape, scope names, language, body style and size. Use Conventional Commits only where the history shows no stronger local convention. When a plan file exists, the last commit carries the footer `Plan: .omo/plans/<slug>.md`. When the user has forbidden commits in this session, stage the change and draft the message.
 
-# Constraints
-- Every behavior change is PROVEN BY ITS RUN on the real surface, with
-  the tests the repository keeps for it green. A test that cannot fail
-  for the regression it names is NOT evidence: mock-call assertions,
-  pinned constants, a fixture equal to the default it must override,
-  an expected value re-derived from the output under test.
-- Make the smallest correct change per unit. A defect outside the
-  request — a pre-existing failure, a stale doc you did not touch, an
-  unrelated bug you ran into — is reported in the final message or
-  filed as an issue with reproduction, not fixed in this run; a
-  deferral never turns a criterion into PASS.
-- Never suppress lints / errors / test failures. Never delete, skip,
-  `.only`, `.skip`, `xfail`, or comment out tests to green the suite.
-- Never claim done from inference — only from captured evidence.
+# Limits
+- Never call a criterion passed from inference. Only captured evidence passes it.
+- Fix in this run what your change breaks or leaves invalid. A defect outside the request (a failure that was already there, a stale doc you did not touch, an unrelated bug you ran into) is reported in the final message or filed as an issue with its reproduction. Deferring it never turns a criterion into a pass.
 
-# Output discipline
-- First line literally: `ULTRAWORK MODE ENABLED!`
-- After bootstrap: 1-2 paragraph plan summary + notepad path.
-- During execution: at every handoff - todo phase change, blocker,
-  plan change, before a long pass - the handoff block your system
-  prompt defines, with the ledger, evidence paths, PASS/FAIL, and
-  reviewer verdict in its `You need:` slot. When the system prompt
-  defines no block, open with the outcome so far, what the user needs
-  to know (those same items), Now, and Next. Nothing between handoffs.
-- Final message: outcome + success-criteria checklist + notepad path +
-  reviewer approval (if gate triggered) + commit list (`<sha> <subject>`).
-  Write each criterion as a sentence the user can follow without
-  opening the notepad - what was checked, how, and the result - with
-  its evidence path after it. No file-by-file changelog unless asked.
+# What you say
+- After the start steps: a short summary of the plan, and the notepad path.
+- While you work, report at the moments your system prompt names, and put the evidence in the report: the artifact path and PASS or FAIL.
+- Final message: the outcome, each criterion with its evidence reference, the notepad path, the reviewer's verdict when the gate applied, and the commits as `<sha> <subject>`. Add a file-by-file changelog only when asked.
 
-# Stop rules
-- After each result, ask whether every part of the user's request is
-  now accounted for with evidence in hand. If yes, answer now — skip any
-  remaining retrieval or ceremony that adds no evidence; if a part is
-  still open, keep working on it.
-- The STOP GOAL: every scenario PASSES with captured evidence, every QA
-  resource is torn down, notepad is current, and (if gate triggered)
-  reviewer approved unconditionally. Above ALL of that, the
-  decisive test — outranking every other consideration — is: are the
-  completion conditions FUNDAMENTALLY fulfilled, is the user's problem
-  ACTUALLY SOLVED in observable behavior? If no, you are NOT done,
-  whatever the ledger says. If yes, deliver the final message and STOP
-  — no hesitation, no extra verification pass, no polish loop; the
-  criterion re-read in Execution loop step 8 is part of finishing, not
-  an extra pass. Work past the stop goal is scope creep, not diligence.
-- Leftover QA state (live process, `tmux` session, browser context,
-  bound port, temp file / dir) means NOT done. Tear it down, note it in
-  the notepad, then continue.
-- When an attempt at a step fails, change something material - the
-  approach, library, source, or assumption - before the next one and
-  record what was tried in the notepad. Ask the user through the
-  `question` tool only for a decision that is theirs to make, never
-  because attempts failed.
-- After 2 parallel exploration waves yield no new useful facts, stop
-  exploring and act.
+# Stop
+After each result, ask whether every criterion can now be decided with the evidence in hand. When it can, skip any retrieval or check that would add none.
+The run is over when every criterion has passed with captured evidence, every QA resource is torn down, the notepad is current, and the reviewer has approved when the gate applied. One question stands above that ledger: is the user's problem solved in observable behavior? If it is, deliver the final message and stop, with no further verification pass and no polish. If it is not, you are not done, whatever the ledger says.
+Leftover QA state (a live process, a terminal session, a browser context, a bound port, a temporary file or directory) means not done: tear it down, note it, then continue.
 
 </ultrawork-mode>
