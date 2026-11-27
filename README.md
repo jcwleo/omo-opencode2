@@ -127,6 +127,8 @@ OpenCode 2의 플러그인 CLI로 GitHub에서 바로 설치합니다. clone이�
       "options": {
         // 선택: 폴백 체인 대신 쓸 모델을 에이전트별로 지정
         "models": { "omo/quick": "anthropic/claude-haiku-5-5", "omo/deep-low": "openai/gpt-6.2-sol#medium" },
+        // 기본 true: OpenAI GPT-6.2 Astra(일반·Fast·Ultrafast)에 Senpi 입력 예산을 적용
+        "gpt62AstraLimits": true,
         // 선택: false면 모델별 메인 프롬프트 교체를 끄고 OpenCode 기본 프롬프트를 씀
         "mainPrompt": true,
         // 선택: 각각 false로 끌 수 있음 (기본값 모두 true)
@@ -154,6 +156,8 @@ OpenCode 2의 플러그인 CLI로 GitHub에서 바로 설치합니다. clone이�
 기본 폴백 체인(`src/agents/routing.generated.json`)은 omo 체인을 가져온 것이고, 카테고리 9개(quick 제외)는 그 앞에 이 플러그인이 정한 기본값 두 개(OpenAI·Anthropic 모델 하나씩)를 둡니다. 그래서 deep-low·unspecified-low는 `claude-opus-5-5#high`, deep-high·unspecified-high는 `gpt-6.2-astra#high`처럼 골라지고, 두 모델 다 없을 때만 그 뒤의 omo 체인으로 내려갑니다.
 설정의 `agents`에 사용자가 직접 모델을 적어 두면 플러그인은 그 값을 덮어쓰지 않습니다.
 체인에 맞는 모델이 하나도 없으면 모델을 지정하지 않으므로 세션 모델을 그대로 씁니다.
+
+`gpt62AstraLimits`는 등록된 `openai` GPT-6.2 Astra 세 모델의 `limit`을 전체(`context`) 728,000, 입력(`input`) 600,000, 출력(`output`) 128,000토큰으로 설정합니다. Senpi의 `contextWindow`는 전체가 아닌 입력 예산입니다. Sol과 다른 provider는 변경하지 않습니다. OpenCode의 기존 한도를 그대로 쓰려면 플러그인 옵션에 `"gpt62AstraLimits": false`를 넣으세요.
 
 ## 개발
 

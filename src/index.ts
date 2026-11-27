@@ -17,6 +17,16 @@ export default Plugin.define({
   id: "omo-opencode2",
   async setup(ctx) {
     const enabled = (option: string): boolean => ctx.options[option] !== false
+    if (enabled("gpt62AstraLimits")) {
+      await ctx.model.transform((editor) => {
+        for (const id of ["gpt-6.2-astra", "gpt-6.2-astra-fast", "gpt-6.2-astra-ultrafast"]) {
+          if (!editor.get("openai", id)) continue
+          editor.update("openai", id, (model) => {
+            model.limit = { context: 728_000, input: 600_000, output: 128_000 }
+          })
+        }
+      })
+    }
     const skills = await loadSkills()
     const publicSkills = skills.filter((skill) => !INTERNAL_SKILL_IDS.has(String(skill.id)))
     if (publicSkills.length === 0) console.warn(`[omo-opencode2] no skills in ${SKILLS_ROOT}; run \`bun run sync:skills\``)
