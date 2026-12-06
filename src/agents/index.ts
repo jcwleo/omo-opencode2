@@ -1,4 +1,5 @@
 import { Agent, Model, Provider, type Plugin } from "@opencode/plugin"
+import { isRecord } from "../omo/shared.ts"
 import { categoryPromptAppend } from "../prompts/model-variants.generated.js"
 import type { AgentDefinition } from "./definitions.ts"
 import routing from "./routing.generated.json"
@@ -32,16 +33,33 @@ export function resolveChain(chain: readonly FallbackRung[], available: readonly
   return undefined
 }
 
+// `agy/<agy model id>` runs the agent through the Antigravity CLI (src/agy/subagent.ts) instead of an OpenCode model,
+// so it is no model override: the agent keeps its fallback chain for when agy is unavailable.
+const AGY_MODEL_PREFIX = "agy/"
+
 function readModelOverrides(options: Readonly<Record<string, unknown>>): Map<string, ModelChoice> {
   const raw = options.models
   if (raw === undefined) return new Map()
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) throw new Error("plugin option `models` must map agent ids to provider/model[#variant]")
   return new Map(
-    Object.entries(raw).map(([agentId, value]) => {
+    Object.entries(raw).flatMap(([agentId, value]): [string, ModelChoice][] => {
       if (typeof value !== "string") throw new Error(`plugin option models.${agentId} must be a string`)
-      return [agentId, parseModelChoice(value)]
+      return value.startsWith(AGY_MODEL_PREFIX) ? [] : [[agentId, parseModelChoice(value)]]
     }),
   )
+}
+
+export function readAgyRoutes(options: Readonly<Record<string, unknown>>): Map<string, string> {
+  const raw = isRecord(options.models) ? options.models : {}
+  return new Map(
+    Object.entries(raw).flatMap(([agentId, value]): [string, string][] =>
+      typeof value === "string" && value.startsWith(AGY_MODEL_PREFIX) ? [[agentId, value.slice(AGY_MODEL_PREFIX.length)]] : [],
+    ),
+  )
+}
+
+export function categoryAppendFor(agentId: string, modelId: string): string | undefined {
+  return CATEGORY_AGENT_IDS.has(agentId) ? categoryPromptAppend(agentId.slice(CATEGORY_AGENT_PREFIX.length), modelId) : undefined
 }
 
 async function resolveAgentModels(
@@ -128,8 +146,7 @@ export async function registerAgentRouting(
   })
 
   await ctx.session.hook("context", (event) => {
-    if (!CATEGORY_AGENT_IDS.has(event.agent)) return
-    const append = categoryPromptAppend(event.agent.slice(CATEGORY_AGENT_PREFIX.length), event.model.id)
+    const append = categoryAppendFor(event.agent, event.model.id)
     if (append !== undefined) event.system.push({ type: "text", text: append })
   })
 

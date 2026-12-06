@@ -125,8 +125,8 @@ OpenCode 2의 플러그인 CLI로 GitHub에서 바로 설치합니다. clone이�
     {
       "package": "github:jcwleo/omo-opencode2",
       "options": {
-        // 선택: 폴백 체인 대신 쓸 모델을 에이전트별로 지정
-        "models": { "omo/quick": "anthropic/claude-haiku-5-5", "omo/deep-low": "openai/gpt-6.2-sol#medium" },
+        // 선택: 폴백 체인 대신 쓸 모델을 에이전트별로 지정 (`agy/<agy models id>`는 그 에이전트를 Antigravity로 실행)
+        "models": { "omo/quick": "anthropic/claude-haiku-5-5", "omo/deep-low": "openai/gpt-6.2-sol#medium", "omo/artistry": "agy/gemini-4-neon-high" },
         // 기본 true: OpenAI GPT-6.2 Astra(일반·Fast·Ultrafast)에 Senpi 입력 예산을 적용
         "gpt62AstraLimits": true,
         // 선택: false면 모델별 메인 프롬프트 교체를 끄고 OpenCode 기본 프롬프트를 씀
@@ -143,7 +143,13 @@ OpenCode 2의 플러그인 CLI로 GitHub에서 바로 설치합니다. clone이�
         // 선택: false면 OpenCode 기본 서브에이전트 general·explore를 지우지 않음
         "removeBuiltinSubagents": true,
         // 선택: false면 sisyphus를 만들지 않고 OpenCode 기본 build를 그대로 기본 에이전트로 씀
-        "sisyphus": true
+        "sisyphus": true,
+        // 선택: false면 agy 툴을 등록하지 않음 (PATH에 agy가 없으면 자동으로 꺼짐)
+        "agy": true,
+        // 선택: agy 툴이 model을 받지 않았을 때 쓸 `agy models` id
+        "agyModel": "gemini-4-neon-high",
+        // 선택: true면 플러그인이 띄우는 agy에도 사용자의 agy 플러그인·규칙·훅·MCP·설정을 적용 (기본은 전용 폴더로 격리)
+        "agyUserCustomizations": false
       }
     }
   ],
@@ -156,6 +162,20 @@ OpenCode 2의 플러그인 CLI로 GitHub에서 바로 설치합니다. clone이�
 기본 폴백 체인(`src/agents/routing.generated.json`)은 omo 체인을 가져온 것이고, 카테고리 9개(quick 제외)는 그 앞에 이 플러그인이 정한 기본값 두 개(OpenAI·Anthropic 모델 하나씩)를 둡니다. 그래서 deep-low·unspecified-low는 `claude-opus-5-5#high`, deep-high·unspecified-high는 `gpt-6.2-astra#high`처럼 골라지고, 두 모델 다 없을 때만 그 뒤의 omo 체인으로 내려갑니다.
 설정의 `agents`에 사용자가 직접 모델을 적어 두면 플러그인은 그 값을 덮어쓰지 않습니다.
 체인에 맞는 모델이 하나도 없으면 모델을 지정하지 않으므로 세션 모델을 그대로 씁니다.
+
+`agy` 툴은 Google Antigravity CLI(`agy`)를 ACP(`agy acp`)로 띄워 Gemini 에이전트에게 작업을 맡깁니다. Antigravity 약관(2026-12-01 개정 6조)이 허용하는 "수정하지 않은 harness를 다른 harness의 subagent로 호출" 방식이며, Antigravity OAuth 토큰을 읽거나 모델 프록시로 쓰지 않습니다. `agy`로 한 번 로그인해 두면 PATH에 `agy`가 있을 때 자동으로 등록됩니다.
+- 항상 백그라운드로 돌아 호출은 바로 sessionID를 돌려주고, 끝나면 `<agy>` 보고서(상태, 편집한 파일, 실행한 명령, 거부된 요청, 답변)가 부모 세션에 메시지로 들어와 세션을 깨웁니다. 같은 sessionID를 넘기면 그 대화를 이어갑니다(`session/resume`).
+- Antigravity가 편집·명령·fetch 권한을 요청하면 호출한 에이전트의 OpenCode 권한 규칙(`edit`, `shell`, `webfetch`, `read`, 그 밖의 도구는 `agy`)으로 판정해 허용하거나 거부합니다. `*`를 deny하는 읽기 전용 omo 에이전트에는 툴 자체가 보이지 않습니다.
+- `model`은 `agy models`의 id(예: `gemini-4-neon-high`, 모델과 thinking level)입니다. 없으면 `agyModel` 옵션, 그것도 없으면 Antigravity 기본 모델을 씁니다.
+- 플러그인이 띄우는 agy(이 툴과 아래 서브에이전트)는 기본으로 `agy acp --gemini-dir $XDG_DATA_HOME/omo-opencode2/agy`(없으면 `~/.local/share/omo-opencode2/agy`)로 실행합니다. 그래서 사용자가 agy에 설치한 플러그인(스킬·에이전트·규칙·훅·MCP 서버)과 `~/.gemini`의 설정(`permissions.allow` 자동 허용 포함)이 적용되지 않고, 모든 명령은 권한 요청을 거쳐 OpenCode 규칙으로 판정됩니다. 로그인은 그대로 쓰고, 프로젝트 폴더의 지침(AGENTS.md 등)과 Antigravity 기본 제공 기능은 남습니다. 대화 기록도 이 폴더에 쌓이므로 평소 `agy` 기록에는 보이지 않고, 이어가기는 이 폴더에서만 됩니다. `--include-default-customizations=false`는 사용자 플러그인을 끄지 못해 쓰지 않습니다. 사용자 구성을 그대로 쓰려면 `"agyUserCustomizations": true`를 줍니다.
+
+`models` 옵션에 `"omo/artistry": "agy/gemini-4-neon-high"`처럼 `agy/<agy models id>`를 주면 그 서브에이전트를 Antigravity로 실행합니다. 메인 에이전트는 평소처럼 `subagent`로 부르고, 플러그인이 OpenCode의 `subagent` 툴을 감싸 그 에이전트 호출만 agy로 보냅니다.
+- 부모 아래에 실제 자식 세션(그 에이전트, 작업 제목)을 만들고, 기존 서브에이전트와 같은 `{ sessionID, status: "running" }`을 돌려줍니다. 끝나면 결과를 자식 세션에 남기고 부모에 `<background-result kind="subagent" ...>`를 보내 깨웁니다. 자식 세션은 OpenCode 모델을 호출하지 않습니다.
+- 그 sessionID로 다시 부르면 같은 Antigravity 대화를 이어갑니다(연결은 플러그인 저장소에 남아 서버를 다시 띄워도 유지).
+- 에이전트의 system 프롬프트와 카테고리 프롬프트를 agy의 `_meta.antigravity.systemPrompt.append`로 넘깁니다. 표준 ACP `systemPrompt`는 agy가 받기만 하고 무시합니다.
+- Antigravity의 편집·명령 요청은 호출자가 아니라 그 서브에이전트 자신의 권한 규칙으로 판정하고, 호출자의 `subagent` 권한(어떤 에이전트를 띄울 수 있는지)도 그대로 검사합니다.
+- agy가 꺼져 있거나 OpenCode 서비스의 PATH에 없으면 agy 툴과 이 라우팅이 모두 꺼지고, 그 에이전트는 기본 폴백 체인을 씁니다. 이때 그 에이전트 이름과 이유(PATH에 없음, `"agy": false`)를 서버 로그에 경고로 남깁니다. 새 호출을 agy가 시작하지 못하면(로그아웃, 모르는 모델 id) 만든 자식 세션을 지우고 그 호출을 기존 OpenCode 서브에이전트로 실행합니다(서버 로그에 경고). Antigravity 대화를 이어가는 호출은 대신 실행할 곳이 없어 오류를 돌려줍니다.
+- 그 에이전트는 Antigravity 안에서 Antigravity의 툴로 일하므로 OpenCode 스킬·MCP·LSP 진단·주석 검사·omo 메모리를 쓰지 못하고 하위 서브에이전트도 띄우지 못합니다. explore·librarian을 띄우라는 deep-* 레인보다 visual-engineering처럼 혼자 끝내는 레인에 맞습니다.
 
 `gpt62AstraLimits`는 등록된 `openai` GPT-6.2 Astra 세 모델의 `limit`을 전체(`context`) 728,000, 입력(`input`) 600,000, 출력(`output`) 128,000토큰으로 설정합니다. Senpi의 `contextWindow`는 전체가 아닌 입력 예산입니다. Sol과 다른 provider는 변경하지 않습니다. OpenCode의 기존 한도를 그대로 쓰려면 플러그인 옵션에 `"gpt62AstraLimits": false`를 넣으세요.
 
@@ -184,6 +204,7 @@ OMO_E2E_KEEP=1 bun run test:e2e:stub                                            
 - `live.test.ts`(25개, ast-grep CLI가 없으면 ast_grep 응답 테스트 1개는 건너뜀): 스킬·커맨드 등록, MCP 4개 연결, `models` 라우팅과 omo.jsonc 모델 설정 무시, 기본 에이전트 sisyphus·숨긴 build, 플러그인의 omo 에이전트 등록·기본 general/explore 제거, glm 프리셋, ultrawork(최초·알림·압축 뒤 재무장), ulw-plan·ulw-research 포인터, 스킬 커맨드, explore 읽기 전용 툴, quick 카테고리 프롬프트, 주석 검사, LSP 편집 후 진단과 `lsp_diagnostics`, Code Mode 카탈로그의 ast_grep·context7·grep_app와 ast_grep 실제 응답, 하위 AGENTS.md, memory 7개 명령·동의·변경 알림·압축 뒤 재고정·넛지, 포인터·변경 알림·넛지·`Instructions from:`이 섞인 턴들에서 모든 요청이 직전 요청의 system과 대화를 그대로 반복하는지(프롬프트 캐시 안정성), ulw-execute 이어가기로 계획 완료, 격리 확인.
 - `live.test.ts`는 백그라운드 reflection·dream을 끄고 돌립니다(무료 한도와 메모리 커밋 순서를 지키기 위해). 이 둘은 `curation.test.ts`(3개)가 대역 provider로 확인합니다: 압축이 띄운 reflection의 요약본·페르소나·툴 제한·부모 세션 연결·커밋 트레일러, 스텝 수로 띄운 reflection에서 삭제·새 스킬·boundaries 쓰기·저장소 밖 읽기 거부와 부모의 `<memory_notice>`, 유휴 dream의 입력과 상태 파일.
 - `scripted.test.ts`(4개): glm이 갈 수 없는 GPT 전용 경로(patch 툴 구성, patch 추가·수정의 주석 검사와 LSP, GPT-6 Astra ultrawork 교체)를, 테스트가 정한 툴 호출을 돌려주는 대역 provider로 확인합니다.
+- `agy.test.ts`(13개): `tests/e2e/fake-agy`(ACP 대역)를 PATH 앞에 두고 agy 툴의 즉시 반환과 부모 세션을 깨우는 보고서, 권한 규칙에 따른 편집 거부·허용, sessionID 재개와 모델 지정, 플러그인 전용 `--gemini-dir`로 실행하는지, 모르는 모델의 호출 실패를 확인합니다. `models: agy/<id>`로 보낸 서브에이전트는 자식 세션 뒤에서 agy로 돌아 기존 형식의 `<background-result>`로 보고하는지(자식 세션의 모델 호출 없음), 모델과 카테고리 프롬프트 전달, 그 에이전트 자신의 권한 규칙 적용, 자식 sessionID로 같은 대화 재개, 호출자의 `subagent` deny, 지정 없는 에이전트의 기존 동작, agy가 시작하지 못한 새 호출이 OpenCode 체인으로 넘어가는지를 확인합니다. 실제 Antigravity 호출은 하지 않습니다.
 - `web-research.test.ts`: 실제 격리 서버와 대역 provider·Exa 도구로 공통 지침 전달, `mainPrompt: false`, Exa 미등록 상태의 기존 도구 유지, 읽기 전용 에이전트의 Code Mode 호출과 사용자 권한 우선순위를 확인합니다. 실제 Exa OAuth나 모델의 자율적인 도구 선택을 검증하는 테스트는 아닙니다.
 - `test:e2e:stub`의 대역 모델은 모델 id가 `glm-5.3-flash-free`라 프리셋·카테고리 경로가 실제 glm과 같고, 프롬프트의 JSON 지시를 그대로 수행합니다(`tests/e2e/stub-provider.ts`). 플러그인 동작은 확인하지만 실제 모델이 지시를 따르는지는 `test:e2e`만 확인합니다.
 - `opencode`가 아닌 provider를 고르면 실제 OpenCode에 저장된 그 provider의 자격 증명을 읽기 전용으로 가져와 `credential.create` API로 샌드박스 서버에 등록합니다. OAuth는 access 토큰만 넘기고 refresh 토큰은 비웁니다(샌드박스가 토큰을 갱신하면 실제 로그인이 풀리므로). access 토큰이 1시간 안에 만료되면 시작하지 않습니다.

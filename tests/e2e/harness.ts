@@ -146,6 +146,8 @@ export interface SandboxOptions {
   readonly omoConfig?: Record<string, unknown>
   readonly env?: Record<string, string>
   readonly credentials?: readonly string[]
+  /** Extra top-level `opencode.jsonc` fields, such as `permissions` or `agents`. */
+  readonly config?: Record<string, unknown>
 }
 
 export class Sandbox {
@@ -192,6 +194,7 @@ export class Sandbox {
           $schema: "https://opencode.ai/config.json",
           plugins: [{ package: PLUGIN_ROOT, options: options.pluginOptions ?? {} }, join(PLUGIN_ROOT, "tests/e2e/probe")],
           ...(options.providers === undefined ? {} : { providers: options.providers }),
+          ...options.config,
         },
         null,
         2,

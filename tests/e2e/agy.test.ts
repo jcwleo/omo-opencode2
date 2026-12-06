@@ -1,0 +1,184 @@
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test"
+import { existsSync, readFileSync } from "node:fs"
+import { mkdtemp, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { categoryAppendFor } from "../../src/agents/index.ts"
+import { PLUGIN_ROOT, Sandbox, newSessionID, textOf, toolExchanges, waitFor } from "./harness.ts"
+import { STUB_ENV, startStubProvider, stubProviderConfig, type StubCall } from "./stub-provider.ts"
+
+// The agy tool and agy-routed subagents run against tests/e2e/fake-agy, an ACP stand-in put first on PATH, while a
+// scripted provider makes the main agent call agy or subagent with the input each test queues.
+setDefaultTimeout(120_000)
+
+const MODEL = "stub/agy-stub"
+const ROUTED = "omo/visual-engineering"
+const ROUTED_MODEL = "gemini-4-neon-xhigh"
+const DENIED_ROUTE = "omo/artistry"
+const UNSTARTABLE = "omo/ultrabrain"
+const queue: StubCall[] = []
+const provider = startStubProvider((body) => {
+  const next = queue[0]
+  const offered = next !== undefined && body.messages.at(-1)?.role !== "tool" && (body.tools ?? []).some((tool) => tool.function.name === next.name)
+  if (!offered || next === undefined) return { text: "ok" }
+  queue.shift()
+  return { call: next }
+})
+
+let box: Sandbox
+let logDir: string
+
+beforeAll(async () => {
+  logDir = await mkdtemp(join(tmpdir(), "omo-oc2-agy-"))
+  box = await Sandbox.create({
+    pluginOptions: { mcp: false, models: { [ROUTED]: `agy/${ROUTED_MODEL}`, [DENIED_ROUTE]: "agy/gemini-4-neon-low", [UNSTARTABLE]: "agy/bogus-model", "omo/quick": MODEL } },
+    env: { ...STUB_ENV, PATH: `${join(PLUGIN_ROOT, "tests/e2e/fake-agy")}:${process.env.PATH ?? ""}`, FAKE_AGY_LOG: join(logDir, "fake-agy.jsonl") },
+    providers: { stub: stubProviderConfig(provider.baseURL, ["agy-stub"]) },
+    config: {
+      permissions: [{ action: "edit", resource: "*blocked.txt", effect: "deny" }],
+      agents: {
+        [ROUTED]: { permissions: [{ action: "edit", resource: "*routed-only.txt", effect: "deny" }] },
+        sisyphus: { permissions: [{ action: "subagent", resource: DENIED_ROUTE, effect: "deny" }] },
+      },
+    },
+  })
+  await box.start([MODEL])
+}, 120_000)
+
+afterAll(async () => {
+  await box?.dispose()
+  await provider.stop()
+  await rm(logDir, { recursive: true, force: true })
+})
+
+async function call(name: string, args: Record<string, unknown>): Promise<string> {
+  const session = newSessionID()
+  queue.push({ name, args: { description: "fake agy task", ...args } })
+  await box.run(session, "delegate it", { model: MODEL })
+  return session
+}
+
+function result(session: string, tool: string): string {
+  return toolExchanges(box.requests(session)).find((exchange) => exchange.name === tool)?.result ?? ""
+}
+
+function notice(session: string, opening: string, reply: string): Promise<string> {
+  return waitFor(
+    `a ${opening} notice carrying "${reply}"`,
+    () => box.requests(session).flatMap((body) => body.messages.map((message) => textOf(message.content))).find((text) => text.includes(opening) && text.includes(reply)),
+    60_000,
+  )
+}
+
+function fakeReceived(method: string): Record<string, unknown>[] {
+  const log = join(logDir, "fake-agy.jsonl")
+  if (!existsSync(log)) return []
+  return readFileSync(log, "utf8")
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => JSON.parse(line) as { method?: string; params?: Record<string, unknown> })
+    .filter((message) => message.method === method)
+    .map((message) => message.params ?? {})
+}
+
+describe("agy tool over ACP (fake agy, scripted provider)", () => {
+  test("the call returns its session at once and the report wakes the parent session", async () => {
+    const session = await call("agy", { prompt: "hello from the parent" })
+    const sessionID = /fake-[0-9a-f-]+/.exec(result(session, "agy"))?.[0]
+    expect(sessionID).toBeDefined()
+    expect(await notice(session, "<agy sessionID=", "received: hello from the parent")).toContain(`sessionID="${sessionID}"`)
+  })
+
+  test("an edit the calling agent's rules deny is refused and never written", async () => {
+    const session = await call("agy", { prompt: "WRITE blocked.txt" })
+    await notice(session, "<agy sessionID=", "write to blocked.txt was denied")
+    expect(box.file("blocked.txt")).toBeUndefined()
+  })
+
+  test("an edit the rules allow is approved and written", async () => {
+    const session = await call("agy", { prompt: "WRITE allowed.txt" })
+    await notice(session, "<agy sessionID=", "wrote allowed.txt")
+    expect(box.file("allowed.txt")).toBe("written by fake agy\n")
+  })
+
+  test("a follow-up with a sessionID resumes that session on the requested model", async () => {
+    const session = await call("agy", { prompt: "and again", sessionID: "fake-earlier", model: "gemini-4-neon-low" })
+    await notice(session, "<agy sessionID=", "received: and again")
+    expect(fakeReceived("session/resume").map((params) => params.sessionId)).toContain("fake-earlier")
+    expect(fakeReceived("session/set_config_option")).toContainEqual({ sessionId: "fake-earlier", configId: "model", value: "gemini-4-neon-low" })
+  })
+
+  test("agy runs in the plugin's own Gemini directory, away from the user's agy plugins and settings", async () => {
+    const session = await call("agy", { prompt: "which directory" })
+    await notice(session, "<agy sessionID=", "received: which directory")
+    const launches = readFileSync(join(logDir, "fake-agy.jsonl"), "utf8")
+      .split("\n")
+      .filter((line) => line.startsWith('{"argv"'))
+      .map((line) => (JSON.parse(line) as { argv: string[] }).argv)
+    expect(launches.at(-1)).toEqual(["acp", "--gemini-dir", join(box.root, "xdg/data/omo-opencode2/agy")])
+  })
+
+  test("a model agy does not know fails the call itself", async () => {
+    const session = await call("agy", { prompt: "never runs", model: "bogus-model" })
+    expect(result(session, "agy")).toContain("Unknown model ID: bogus-model")
+  })
+})
+
+function nativeChild(session: string): Promise<boolean> {
+  const child = /ses_[0-9A-Za-z]+/.exec(result(session, "subagent"))?.[0] ?? ""
+  return waitFor(`the native child ${child} to call its OpenCode model`, () => (box.requests(child).length > 0 ? true : undefined), 60_000)
+}
+
+describe("omo subagents routed to agy with models: agy/<id>", () => {
+  test("a routed subagent runs on agy behind a child session and reports like a native subagent", async () => {
+    const session = await call("subagent", { agent: ROUTED, prompt: "draw a button" })
+    const output = JSON.parse(result(session, "subagent")) as { sessionID: string; status: string }
+    expect(output.status).toBe("running")
+    expect(await notice(session, `<background-result kind="subagent" sessionID="${output.sessionID}" state="completed"`, "received: draw a button")).toBeDefined()
+    expect(box.requests(output.sessionID)).toEqual([])
+  })
+
+  test("the routed agent's model and category prompt reach agy", async () => {
+    const sessionsBefore = fakeReceived("session/new").length
+    const session = await call("subagent", { agent: ROUTED, prompt: "style a card" })
+    await notice(session, "<background-result", "received: style a card")
+    const created = fakeReceived("session/new").slice(sessionsBefore)
+    expect(created.map((params) => (params._meta as { antigravity?: { systemPrompt?: { append?: string } } } | undefined)?.antigravity?.systemPrompt?.append)).toEqual([categoryAppendFor(ROUTED, ROUTED_MODEL)])
+    expect(fakeReceived("session/set_config_option").map((params) => params.value)).toContain(ROUTED_MODEL)
+  })
+
+  test("agy's edits are judged by the routed agent's own rules, not the caller's", async () => {
+    const session = await call("subagent", { agent: ROUTED, prompt: "WRITE routed-only.txt" })
+    await notice(session, "<background-result", "write to routed-only.txt was denied")
+    expect(box.file("routed-only.txt")).toBeUndefined()
+  })
+
+  test("a follow-up with the child sessionID resumes the same Antigravity conversation", async () => {
+    const first = await call("subagent", { agent: ROUTED, prompt: "first round" })
+    const child = (JSON.parse(result(first, "subagent")) as { sessionID: string }).sessionID
+    const agySession = /fake agy (fake-[0-9a-f-]+) received: first round/.exec(await notice(first, "<background-result", "received: first round"))?.[1]
+    const second = await call("subagent", { agent: ROUTED, prompt: "second round", sessionID: child })
+    await notice(second, `<background-result kind="subagent" sessionID="${child}"`, "received: second round")
+    expect(fakeReceived("session/resume").map((params) => params.sessionId)).toContain(agySession)
+  })
+
+  test("the caller's subagent rules still block a routed agent", async () => {
+    const sessionsBefore = fakeReceived("session/new").length
+    const session = await call("subagent", { agent: DENIED_ROUTE, prompt: "never runs" })
+    expect(result(session, "subagent")).toContain("permission.rejected")
+    expect(fakeReceived("session/new").length).toBe(sessionsBefore)
+  })
+
+  test("an agent without an agy route still runs as a native OpenCode subagent", async () => {
+    const sessionsBefore = fakeReceived("session/new").length
+    const session = await call("subagent", { agent: "omo/quick", prompt: "native work" })
+    await nativeChild(session)
+    expect(fakeReceived("session/new").length).toBe(sessionsBefore)
+  })
+
+  test("a new call agy cannot start runs on the agent's OpenCode chain instead", async () => {
+    const session = await call("subagent", { agent: UNSTARTABLE, prompt: "fall back" })
+    await nativeChild(session)
+    expect(fakeReceived("session/set_config_option").map((params) => params.value)).toContain("bogus-model")
+  })
+})

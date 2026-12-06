@@ -1,12 +1,14 @@
 import { Plugin } from "@opencode/plugin"
+import { registerAgy } from "./agy/index.ts"
 import { loadAgentDefinitions } from "./agents/definitions.ts"
-import { registerAgentRouting } from "./agents/index.ts"
+import { readAgyRoutes, registerAgentRouting } from "./agents/index.ts"
 import { registerSkillCommands } from "./commands/index.ts"
 import { registerCommentChecker } from "./hooks/comment-checker.ts"
 import { registerLspDiagnostics } from "./hooks/lsp-diagnostics.ts"
 import { registerUlwExecuteContinuation } from "./hooks/ulw-execute-continuation.ts"
 import { registerBuiltinMcps } from "./mcp/index.ts"
 import { registerMemory } from "./memory/index.ts"
+import { omoLogger } from "./omo/shared.ts"
 import { registerPromptHooks } from "./prompts/index.ts"
 import { registerMainPrompt } from "./prompts/main-prompt.ts"
 import { registerWebResearch } from "./prompts/web-research.ts"
@@ -41,13 +43,21 @@ export default Plugin.define({
     if (enabled("commentChecker")) await registerCommentChecker(ctx)
     if (enabled("lspDiagnostics")) await registerLspDiagnostics(ctx)
     if (enabled("ulwExecuteContinuation")) stops.push(await registerUlwExecuteContinuation(ctx))
+    const agyBinary = enabled("agy") ? Bun.which("agy") : null
+    const agyRoutes = readAgyRoutes(ctx.options)
+    if (agyBinary !== null) stops.push(await registerAgy(ctx, agyBinary, agyRoutes))
+    else {
+      const configured = [...agyRoutes.keys()]
+      const reason = enabled("agy") ? "agy is not on the PATH of the OpenCode service" : 'the "agy" option is false'
+      if (configured.length > 0) omoLogger.warn(`models sends ${configured.join(", ")} to agy, but ${reason}, so they run on their model chains`)
+    }
     const memory = enabled("memory")
       ? await registerMemory(ctx, new Set(skills.map((skill) => String(skill.id))), { reflection: enabled("reflection"), dream: enabled("dream") })
       : undefined
     if (memory !== undefined) stops.push(memory.stop)
     const hooks = ["mainPrompt", "commentChecker", "lspDiagnostics", "ulwExecuteContinuation"].filter(enabled)
     console.log(
-      `[omo-opencode2] loaded in OpenCode ${ctx.app.version}: ${agents.length} agents, ${publicSkills.length} skills, ${commands.length} commands, mcp [${mcps.join(", ")}], hooks [${hooks.join(", ")}], memory ${memory === undefined ? "off" : `${memory.identity} (+${memory.skills} memory skills, curation [${memory.curation.join(", ")}])`}`,
+      `[omo-opencode2] loaded in OpenCode ${ctx.app.version}: ${agents.length} agents, ${publicSkills.length} skills, ${commands.length} commands, mcp [${mcps.join(", ")}], hooks [${hooks.join(", ")}], agy ${agyBinary === null ? "off" : `on [${[...agyRoutes].map(([agent, model]) => `${agent}=${model}`).join(", ")}]`}, memory ${memory === undefined ? "off" : `${memory.identity} (+${memory.skills} memory skills, curation [${memory.curation.join(", ")}])`}`,
     )
     return () => {
       for (const stop of stops) stop()
