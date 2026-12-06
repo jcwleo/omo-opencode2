@@ -66,7 +66,7 @@ function outcomeNote(outcome: TurnOutcome): string | undefined {
   }
 }
 
-function backgroundState(outcome: TurnOutcome): "completed" | "failed" {
+export function backgroundState(outcome: TurnOutcome): "completed" | "failed" {
   switch (outcome.kind) {
     case "finished":
       return "completed"

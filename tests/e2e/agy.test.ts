@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test"
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -131,6 +131,14 @@ function nativeChild(session: string): Promise<boolean> {
   return waitFor(`the native child ${child} to call its OpenCode model`, () => (box.requests(child).length > 0 ? true : undefined), 60_000)
 }
 
+const childOf = (session: string): string => (JSON.parse(result(session, "subagent")) as { sessionID: string }).sessionID
+
+type AgyRecord = { readonly state?: string; readonly model?: string; readonly rounds?: readonly { readonly task?: string; readonly reply?: string; readonly error?: string }[] }
+
+async function agyRecord(child: string): Promise<AgyRecord> {
+  return (await box.api<{ data: { metadata?: AgyRecord } }>("session.get", { sessionID: child })).data.metadata ?? {}
+}
+
 describe("omo subagents routed to agy by a leading agy rung or models: agy/<id>", () => {
   test("a routed subagent runs on agy behind a child session and reports like a native subagent", async () => {
     const session = await call("subagent", { agent: ROUTED, prompt: "draw a button" })
@@ -138,6 +146,28 @@ describe("omo subagents routed to agy by a leading agy rung or models: agy/<id>"
     expect(output.status).toBe("running")
     expect(await notice(session, `<background-result kind="subagent" sessionID="${output.sessionID}" state="completed"`, "received: draw a button")).toBeDefined()
     expect(box.requests(output.sessionID)).toEqual([])
+  })
+
+  test("the child records agy's run in its metadata and leaves nothing undelivered in its inbox", async () => {
+    const signal = join(logDir, `go-${crypto.randomUUID()}`)
+    const session = await call("subagent", { agent: ROUTED, prompt: `WAIT ${signal}` })
+    const child = childOf(session)
+    expect(await agyRecord(child)).toMatchObject({ state: "running", model: ROUTED_MODEL, rounds: [{ task: `WAIT ${signal}` }] })
+    writeFileSync(signal, "")
+    await notice(session, `<background-result kind="subagent" sessionID="${child}" state="completed"`, `received: WAIT ${signal}`)
+    const done = await agyRecord(child)
+    expect(done.state).toBe("completed")
+    expect(done.rounds?.at(-1)?.reply).toContain(`received: WAIT ${signal}`)
+    expect((await box.api<{ data: unknown[] }>("session.inbox.list", { sessionID: child })).data).toEqual([])
+  })
+
+  test("a turn agy fails is reported as failed to the parent and in the child's metadata", async () => {
+    const session = await call("subagent", { agent: ROUTED, prompt: "FAIL this turn" })
+    const child = childOf(session)
+    await notice(session, `<background-result kind="subagent" sessionID="${child}" state="failed"`, "fake agy failed the turn")
+    const failed = await agyRecord(child)
+    expect(failed.state).toBe("failed")
+    expect(failed.rounds?.at(-1)?.error).toContain("fake agy failed the turn")
   })
 
   test("the routed agent's model and category prompt reach agy", async () => {
@@ -162,6 +192,7 @@ describe("omo subagents routed to agy by a leading agy rung or models: agy/<id>"
     const second = await call("subagent", { agent: ROUTED, prompt: "second round", sessionID: child })
     await notice(second, `<background-result kind="subagent" sessionID="${child}"`, "received: second round")
     expect(fakeReceived("session/resume").map((params) => params.sessionId)).toContain(agySession)
+    expect((await agyRecord(child)).rounds?.map((round) => round.task)).toEqual(["first round", "second round"])
   })
 
   test("the caller's subagent rules still block a routed agent", async () => {

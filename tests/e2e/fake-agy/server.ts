@@ -1,8 +1,9 @@
-import { appendFileSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { appendFileSync, existsSync, watch, writeFileSync } from "node:fs"
+import { basename, dirname, join } from "node:path"
 
 // Stands in for `agy acp`: answers the ACP calls the plugin makes and logs every message it receives. A prompt
-// containing `WRITE <file>` asks permission for a write_file edit and performs it only when allowed.
+// containing `WRITE <file>` asks permission for a write_file edit and performs it only when allowed; `WAIT <path>`
+// holds the turn until that absolute path exists; `FAIL` ends the turn with an error.
 
 type Message = { readonly id?: number | string; readonly method?: string; readonly params?: Record<string, unknown>; readonly result?: unknown }
 
@@ -24,7 +25,23 @@ function askPermission(sessionId: string, toolCall: Record<string, unknown>): Pr
   return answer
 }
 
+function appears(path: string): Promise<void> {
+  return new Promise((resolve) => {
+    const watcher = watch(dirname(path), (_event, name) => {
+      if (name !== basename(path) || !existsSync(path)) return
+      watcher.close()
+      resolve()
+    })
+    if (existsSync(path)) {
+      watcher.close()
+      resolve()
+    }
+  })
+}
+
 async function prompt(sessionId: string, text: string): Promise<string> {
+  const signal = /WAIT (\S+)/.exec(text)?.[1]
+  if (signal !== undefined) await appears(signal)
   const target = /WRITE (\S+)/.exec(text)?.[1]
   if (target === undefined) return `fake agy ${sessionId} received: ${text}`
   const path = join(sessions.get(sessionId) ?? process.cwd(), target)
@@ -63,6 +80,7 @@ async function handle(message: Message): Promise<void> {
     case "session/prompt": {
       const blocks = Array.isArray(params.prompt) ? params.prompt : []
       const text = blocks.map((block: { text?: string }) => block.text ?? "").join("")
+      if (text.includes("FAIL")) return send({ id: message.id, error: { code: -32603, message: "fake agy failed the turn" } })
       update(sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: await prompt(sessionId, text) } })
       return send({ id: message.id, result: { stopReason: "end_turn" } })
     }
