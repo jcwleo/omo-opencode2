@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { categoryAppendFor } from "../../src/agents/index.ts"
+import routing from "../../src/agents/routing.generated.json"
 import { PLUGIN_ROOT, Sandbox, newSessionID, textOf, toolExchanges, waitFor } from "./harness.ts"
 import { STUB_ENV, startStubProvider, stubProviderConfig, type StubCall } from "./stub-provider.ts"
 
@@ -13,8 +14,9 @@ setDefaultTimeout(120_000)
 
 const MODEL = "stub/agy-stub"
 const ROUTED = "omo/visual-engineering"
-const ROUTED_MODEL = "gemini-4-neon-xhigh"
+const ROUTED_MODEL = routing.categories[ROUTED].chain[0]?.model ?? ""
 const DENIED_ROUTE = "omo/artistry"
+const OVERRIDDEN = "omo/writing"
 const UNSTARTABLE = "omo/ultrabrain"
 const queue: StubCall[] = []
 const provider = startStubProvider((body) => {
@@ -31,7 +33,7 @@ let logDir: string
 beforeAll(async () => {
   logDir = await mkdtemp(join(tmpdir(), "omo-oc2-agy-"))
   box = await Sandbox.create({
-    pluginOptions: { mcp: false, models: { [ROUTED]: `agy/${ROUTED_MODEL}`, [DENIED_ROUTE]: "agy/gemini-4-neon-low", [UNSTARTABLE]: "agy/bogus-model", "omo/quick": MODEL } },
+    pluginOptions: { mcp: false, models: { [DENIED_ROUTE]: "agy/gemini-4-neon-low", [OVERRIDDEN]: MODEL, [UNSTARTABLE]: "agy/bogus-model", "omo/quick": MODEL } },
     env: { ...STUB_ENV, PATH: `${join(PLUGIN_ROOT, "tests/e2e/fake-agy")}:${process.env.PATH ?? ""}`, FAKE_AGY_LOG: join(logDir, "fake-agy.jsonl") },
     providers: { stub: stubProviderConfig(provider.baseURL, ["agy-stub"]) },
     config: {
@@ -129,7 +131,7 @@ function nativeChild(session: string): Promise<boolean> {
   return waitFor(`the native child ${child} to call its OpenCode model`, () => (box.requests(child).length > 0 ? true : undefined), 60_000)
 }
 
-describe("omo subagents routed to agy with models: agy/<id>", () => {
+describe("omo subagents routed to agy by a leading agy rung or models: agy/<id>", () => {
   test("a routed subagent runs on agy behind a child session and reports like a native subagent", async () => {
     const session = await call("subagent", { agent: ROUTED, prompt: "draw a button" })
     const output = JSON.parse(result(session, "subagent")) as { sessionID: string; status: string }
@@ -172,6 +174,14 @@ describe("omo subagents routed to agy with models: agy/<id>", () => {
   test("an agent without an agy route still runs as a native OpenCode subagent", async () => {
     const sessionsBefore = fakeReceived("session/new").length
     const session = await call("subagent", { agent: "omo/quick", prompt: "native work" })
+    await nativeChild(session)
+    expect(fakeReceived("session/new").length).toBe(sessionsBefore)
+  })
+
+  test("a models value beats an agy rung that leads the agent's chain", async () => {
+    expect(routing.categories[OVERRIDDEN].chain[0]?.providers).toEqual(["agy"])
+    const sessionsBefore = fakeReceived("session/new").length
+    const session = await call("subagent", { agent: OVERRIDDEN, prompt: "native writing" })
     await nativeChild(session)
     expect(fakeReceived("session/new").length).toBe(sessionsBefore)
   })

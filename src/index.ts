@@ -1,7 +1,7 @@
 import { Plugin } from "@opencode/plugin"
 import { registerAgy } from "./agy/index.ts"
 import { loadAgentDefinitions } from "./agents/definitions.ts"
-import { readAgyRoutes, registerAgentRouting } from "./agents/index.ts"
+import { readAgyRoutes, readConfiguredAgyRoutes, registerAgentRouting } from "./agents/index.ts"
 import { registerSkillCommands } from "./commands/index.ts"
 import { registerCommentChecker } from "./hooks/comment-checker.ts"
 import { registerLspDiagnostics } from "./hooks/lsp-diagnostics.ts"
@@ -47,7 +47,7 @@ export default Plugin.define({
     const agyRoutes = readAgyRoutes(ctx.options)
     if (agyBinary !== null) stops.push(await registerAgy(ctx, agyBinary, agyRoutes))
     else {
-      const configured = [...agyRoutes.keys()]
+      const configured = [...readConfiguredAgyRoutes(ctx.options).keys()]
       const reason = enabled("agy") ? "agy is not on the PATH of the OpenCode service" : 'the "agy" option is false'
       if (configured.length > 0) omoLogger.warn(`models sends ${configured.join(", ")} to agy, but ${reason}, so they run on their model chains`)
     }

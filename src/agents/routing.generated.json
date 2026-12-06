@@ -427,6 +427,12 @@
       "chain": [
         {
           "providers": [
+            "agy"
+          ],
+          "model": "gemini-4-neon-xhigh"
+        },
+        {
+          "providers": [
             "anthropic",
             "anthropic-api",
             "github-copilot",
@@ -972,6 +978,12 @@
     },
     "omo/writing": {
       "chain": [
+        {
+          "providers": [
+            "agy"
+          ],
+          "model": "gemini-4-neon-low"
+        },
         {
           "providers": [
             "anthropic",

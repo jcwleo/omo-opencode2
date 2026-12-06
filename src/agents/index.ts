@@ -35,7 +35,8 @@ export function resolveChain(chain: readonly FallbackRung[], available: readonly
 
 // `agy/<agy model id>` runs the agent through the Antigravity CLI (src/agy/subagent.ts) instead of an OpenCode model,
 // so it is no model override: the agent keeps its fallback chain for when agy is unavailable.
-const AGY_MODEL_PREFIX = "agy/"
+const AGY_PROVIDER = "agy"
+const AGY_MODEL_PREFIX = `${AGY_PROVIDER}/`
 
 function readModelOverrides(options: Readonly<Record<string, unknown>>): Map<string, ModelChoice> {
   const raw = options.models
@@ -49,7 +50,21 @@ function readModelOverrides(options: Readonly<Record<string, unknown>>): Map<str
   )
 }
 
+// An agent runs on agy when its `models` value is `agy/<id>`, or, without a `models` value, when an agy rung leads its
+// chain. `resolveChain` never matches an agy rung, so a later one is inert.
 export function readAgyRoutes(options: Readonly<Record<string, unknown>>): Map<string, string> {
+  const raw = isRecord(options.models) ? options.models : {}
+  const routes = new Map<string, string>()
+  for (const [agentId, chain] of Object.entries(AGENT_CHAINS)) {
+    const lead = chain[0]
+    if (raw[agentId] === undefined && lead !== undefined && lead.providers.includes(AGY_PROVIDER)) routes.set(agentId, lead.model)
+  }
+  for (const [agentId, model] of readConfiguredAgyRoutes(options)) routes.set(agentId, model)
+  return routes
+}
+
+/** Only the routes the user wrote as `agy/<id>` in `models`, without the chains' leading agy rungs. */
+export function readConfiguredAgyRoutes(options: Readonly<Record<string, unknown>>): Map<string, string> {
   const raw = isRecord(options.models) ? options.models : {}
   return new Map(
     Object.entries(raw).flatMap(([agentId, value]): [string, string][] =>
