@@ -35,8 +35,8 @@ function distinctiveLine(body: string, absentFrom = ""): string {
   return line.trim()
 }
 
-function presetHead(): string {
-  const preset = presetPromptFor(PROVIDER, MODEL_ID, {})
+function presetHead(delegated = false): string {
+  const preset = presetPromptFor(PROVIDER, MODEL_ID, {}, { delegated })
   if (preset === undefined) throw new Error(`no Senpi preset matches ${MODEL_REF}`)
   return preset.slice(0, 120)
 }
@@ -164,6 +164,7 @@ describe(`sisyphus agent on ${MODEL}`, () => {
     const body = box.lastRequest(S1)
     const system = systemText(body)
     expect(system.startsWith(presetHead())).toBe(true)
+    expect(system).not.toContain("## Delegated run")
     const block = memoryBlock(body)
     expect(block.startsWith(`<!-- senpi-memory:${box.memoryIdentity().id}:begin -->`)).toBe(true)
     expect(block).toContain(`- MEMORY_DIR: ${identityRepo}`)
@@ -238,7 +239,9 @@ describe(`omo subagents on ${MODEL}`, () => {
     expect(append).toBeDefined()
     const system = systemText(box.lastRequest(session))
     expect(system).toContain(append ?? "")
-    expect(system.startsWith(presetHead())).toBe(true)
+    expect(system.startsWith(presetHead(true))).toBe(true)
+    expect(system).toContain("## Delegated run")
+    expect(system).not.toContain("## Handoff")
     expect(toolNames(box.lastRequest(session))).toContain("skill")
   })
 })
