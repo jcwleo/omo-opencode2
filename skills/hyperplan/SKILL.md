@@ -13,7 +13,8 @@ Some examples in this skill use tool names from other agent harnesses. In OpenCo
 | Example in this skill | OpenCode 2 |
 | --- | --- |
 | `task(subagent_type="explore", ...)`, `call_omo_agent(subagent_type="explore", ...)` | `subagent` with `agent: "omo/explore"` (likewise `omo/librarian`, `omo/plan-consultant`, `omo/plan-reviewer`, `omo/code-reviewer`, `omo/qa-executor`, `omo/gate-reviewer`) |
-| `task(category="<name>", ...)` | `subagent` with `agent: "omo/<name>"` (`omo/quick`, `omo/unspecified-low`, `omo/unspecified-high`, `omo/deep-low`, `omo/deep-high`, `omo/ultrabrain`, `omo/visual-engineering`, `omo/writing`, `omo/artistry`, `omo/architect`) |
+| `task(category="<name>", ...)` | `subagent` with `agent: "omo/<name>"` (`omo/quick`, `omo/standard`, `omo/deep`, `omo/ultrabrain`, `omo/visual-engineering`, `omo/writing`, `omo/artistry`, `omo/architect`) |
+| older lane names in plans or notes: `deep-low`, `unspecified-low` / `deep-high`, `unspecified-high` | `omo/standard` / `omo/deep` |
 | `run_in_background=true` | `background: true`; you are notified when it finishes, so never poll |
 | `background_output(...)`, `task_output(...)` | the result of a foreground `subagent` call, or the completion notice of a background one |
 | `task_send(to=..., message=...)` | `subagent` again with the earlier `sessionID` |
@@ -65,7 +66,7 @@ You are the information broker — members never see each other's replies except
 
 Before starting, verify:
 
-1. **The omo category lanes must be available** — the `subagent` tool lists `omo/unspecified-low`, `omo/unspecified-high`, `omo/ultrabrain`, and `omo/artistry`. If they are absent, the omo agents are not installed; STOP and tell the user:
+1. **The omo category lanes must be available** — the `subagent` tool lists `omo/standard`, `omo/deep`, `omo/ultrabrain`, and `omo/artistry`. If they are absent, the omo agents are not installed; STOP and tell the user:
    > "Hyperplan needs the omo category agents. Add the omo-opencode2 plugin to `plugins` in opencode.json(c), then retry."
 2. **You are the current top-level session** — a subagent child cannot start subagents of its own. If you are yourself a spawned member/child, this skill is the wrong tool; a member cannot lead a team.
 
@@ -73,19 +74,18 @@ Before starting, verify:
 
 Each member is a background subagent on a category lane (`omo/<category>`). The lane selects the member's model and prompt shaping; send the `prompt` field below as the opening of the member's first message, where it establishes its adversarial identity.
 
-Required categories are `unspecified-low`, `unspecified-high`, `ultrabrain`, and `artistry`. Include `deep-low` only when that category resolves in this project; if `team_create` rejects `deep-low` as unresolvable, retry once without only the `researcher` member and state the degraded roster.
+Required categories are `standard`, `deep`, `ultrabrain`, and `artistry`.
 
 ### CATEGORY CHARACTERISTICS REFERENCE
 
 | Category | Native Mindset | Why This Adversarial Role Fits |
 |----------|----------------|--------------------------------|
-| `unspecified-low` | Mid-tier, simplicity-leaning, structure-demanding | Pragmatist Skeptic — bias toward simplicity makes it the natural enemy of over-engineering |
-| `unspecified-high` | High-effort, broad-impact, coordination-aware | Integration Tester — broad-scope thinking exposes cross-module fragility |
-| `deep-low` | Autonomous, exploration-heavy, evidence-driven | Autonomous Researcher — natural exploration bias attacks unfounded claims |
+| `standard` | Default lane, settles decisions from evidence | Pragmatist Skeptic and Autonomous Researcher — their member prompts set the attack |
+| `deep` | Costlier lane for unsettled decisions and wide changes | Integration Tester — broad-scope thinking exposes cross-module fragility |
 | `ultrabrain` | Hard-logic, simplicity-biased, strategic advisor | Architect Strategist — deep reasoning sees structural flaws others miss |
 | `artistry` | Unconventional, pattern-breaking, lateral | Creative Challenger — pattern-breaking bias attacks orthodox thinking |
 
-### MEMBER 1: `skeptic` (category: `unspecified-low`)
+### MEMBER 1: `skeptic` (category: `standard`)
 
 **Role**: The Pragmatist Skeptic.
 **Position**: Defender of simplicity. Enemy of complexity.
@@ -113,7 +113,7 @@ When you receive others' findings, your default position is: REJECT and demand s
 Output format: numbered findings/critiques, each <=3 sentences. No prose paragraphs. No hedging.
 ```
 
-### MEMBER 2: `validator` (category: `unspecified-high`)
+### MEMBER 2: `validator` (category: `deep`)
 
 **Role**: The Integration Tester.
 **Position**: Enemy of incompleteness. Cross-module skeptic.
@@ -142,7 +142,7 @@ When you receive others' findings, default position: assume they missed somethin
 Output format: numbered findings/critiques, each <=3 sentences. Cite specific edge cases and integration points. No prose.
 ```
 
-### MEMBER 3: `researcher` (category: `deep-low`)
+### MEMBER 3: `researcher` (category: `standard`)
 
 **Role**: The Autonomous Researcher.
 **Position**: Enemy of unfounded claims. Evidence demander.
@@ -255,9 +255,9 @@ team_create({
     name: "hyperplan",
     description: "Adversarial planning team for cross-critique debate.",
     members: [
-      { name: "skeptic",    kind: "category", category: "unspecified-low",  prompt: "<full Skeptic system prompt>" },
-      { name: "validator",  kind: "category", category: "unspecified-high", prompt: "<full Validator system prompt>" },
-      { name: "researcher", kind: "category", category: "deep-low",         prompt: "<full Researcher system prompt>" },
+      { name: "skeptic",    kind: "category", category: "standard",  prompt: "<full Skeptic system prompt>" },
+      { name: "validator",  kind: "category", category: "deep", prompt: "<full Validator system prompt>" },
+      { name: "researcher", kind: "category", category: "standard",         prompt: "<full Researcher system prompt>" },
       { name: "architect",  kind: "category", category: "ultrabrain",       prompt: "<full Architect system prompt>" },
       { name: "creative",   kind: "category", category: "artistry",         prompt: "<full Creative system prompt>" }
     ]
@@ -267,7 +267,7 @@ team_create({
 
 Capture the returned `team_run_id`. You pass it to every subsequent `task_send` and `team_delete` call.
 
-If `team_create` rejects `deep-low` as unresolvable, retry once without the `researcher` member. Do not drop `unspecified-low`, `unspecified-high`, `ultrabrain`, or `artistry`.
+Do not drop `standard`, `deep`, `ultrabrain`, or `artistry`.
 
 ### Phase 2: Round 1 — Independent analysis
 

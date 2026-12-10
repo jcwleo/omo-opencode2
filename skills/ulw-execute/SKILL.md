@@ -11,7 +11,8 @@ Some examples in this skill use tool names from other agent harnesses. In OpenCo
 | Example in this skill | OpenCode 2 |
 | --- | --- |
 | `task(subagent_type="explore", ...)`, `call_omo_agent(subagent_type="explore", ...)` | `subagent` with `agent: "omo/explore"` (likewise `omo/librarian`, `omo/plan-consultant`, `omo/plan-reviewer`, `omo/code-reviewer`, `omo/qa-executor`, `omo/gate-reviewer`) |
-| `task(category="<name>", ...)` | `subagent` with `agent: "omo/<name>"` (`omo/quick`, `omo/unspecified-low`, `omo/unspecified-high`, `omo/deep-low`, `omo/deep-high`, `omo/ultrabrain`, `omo/visual-engineering`, `omo/writing`, `omo/artistry`, `omo/architect`) |
+| `task(category="<name>", ...)` | `subagent` with `agent: "omo/<name>"` (`omo/quick`, `omo/standard`, `omo/deep`, `omo/ultrabrain`, `omo/visual-engineering`, `omo/writing`, `omo/artistry`, `omo/architect`) |
+| older lane names in plans or notes: `deep-low`, `unspecified-low` / `deep-high`, `unspecified-high` | `omo/standard` / `omo/deep` |
 | `run_in_background=true` | `background: true`; you are notified when it finishes, so never poll |
 | `background_output(...)`, `task_output(...)` | the result of a foreground `subagent` call, or the completion notice of a background one |
 | `task_send(to=..., message=...)` | `subagent` again with the earlier `sessionID` |
@@ -144,18 +145,16 @@ When the plan annotates a todo with `Recommended task executor category:`, follo
 | Category | Route here |
 | --- | --- |
 | `quick` (low) | mechanical, single-file, boilerplate, config/copy — the default for every splittable piece |
-| `unspecified-low` (low) | small tasks that fit no other category |
-| `unspecified-high` (medium) | standard features across a few files with known patterns |
 | `visual-engineering` (medium) | frontend, UI/UX, styling, animation |
 | `writing` (low) | documentation and prose |
-| `deep-low` (medium) | hairy debugging, research-heavy or subtle cross-module work the worker can settle from what it reads |
-| `deep-high` (high) | the same, when the central decision cannot be settled from evidence: a trade-off, a cross-package contract, or correctness argued from invariants |
+| `standard` (medium) | features across a few files, hairy debugging, research-heavy or subtle cross-module work the worker can settle from what it reads; it returns `ESCALATE: deep` when a decision needs more |
+| `deep` (high) | a central decision evidence cannot settle (a trade-off, a cross-package contract, correctness argued from invariants), or one change that must land across many modules |
 | `ultrabrain` (high) | ONE genuinely hard, logic-heavy problem — hand it the goal, not step-by-step instructions |
 
 Sizing is a two-branch decision made per checkbox, before dispatch:
 
-- **Splittable work splits.** When the checkbox decomposes into independent pieces, dispatch them as a swarm of `quick`/`unspecified-low` workers in ONE parallel burst — many small cheap workers in parallel beat one large delegation.
-- **Cohesive hard work stays whole.** When splitting would sever shared reasoning (one algorithm, one migration, one subtle bug), send the WHOLE problem to `deep-low`, `deep-high` or `ultrabrain` as ONE delegation. Never force-split work whose parts share one insight.
+- **Splittable work splits.** When the checkbox decomposes into independent pieces, dispatch them as a swarm of `quick`/`standard` workers in ONE parallel burst — many small cheap workers in parallel beat one large delegation.
+- **Cohesive hard work stays whole.** When splitting would sever shared reasoning (one algorithm, one migration, one subtle bug), send the WHOLE problem to `standard`, `deep` or `ultrabrain` as ONE delegation. Never force-split work whose parts share one insight.
 
 Each sub-task message must include:
 

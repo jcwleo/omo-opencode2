@@ -11222,8 +11222,8 @@ var LATEST_MODEL_BY_FAMILY = {
 };
 
 // Category contexts trimmed in this repository (2026-12-10): role personas, fixed workflows, taste and style rules
-// and emphatic wording are gone; what is left states a goal or a completion check. quick and unspecified-low add none,
-// unspecified-high only on GPT-6 models, and ultrabrain uses its goal-and-criteria text on every model.
+// and emphatic wording are gone; what is left states a goal or a completion check. quick adds none, and ultrabrain
+// uses its goal-and-criteria text on every model. deep-low/unspecified-low became `standard`, deep-high/unspecified-high `deep`.
 // ../omo-fork/oh-my-openagent/packages/senpi-task/src/category/anthropic-categories.ts
 var ARCHITECT_CATEGORY_PROMPT_APPEND = `<Category_Context name="architect">
 The orchestrator asked for a design decision. Survey the parts of the architecture the decision touches (module boundaries, data flow, ownership, blast radius), compare the viable options you find in concrete terms (coupling, testability, migration cost, failure modes), and recommend one with the reasons that decided it and the risks it carries. Prefer the simplest design that meets the actual requirements. When the task is marked advisory-only, make no file edits.
@@ -11286,50 +11286,45 @@ Success means:
 
 Whatever that check leaves unsettled goes in the answer as an open question with what would settle it. When the goal bundles independent problems, solve the one the others depend on and return the rest as separately delegable items.
 </Category_Context>`;
-var DEEP_HIGH_CATEGORY_PROMPT_APPEND_GPT = `<Category_Context name="deep-high">
-The orchestrator routed this task here because a decision in it cannot be settled from evidence alone: a trade-off, a contract other code depends on, a mechanism with no pattern to copy, or correctness that has to be argued. One goal, one deliverable, and the time to earn it. The exploration budget is generous: read every file involved, trace callers and dependencies in both directions, and fan out explore and librarian subagents in parallel for the questions a single read wave cannot answer, until you can explain the full mechanism you are about to change; an edit made before that point is the failure this category exists to prevent.
+var DEEP_HIGH_CATEGORY_PROMPT_APPEND_GPT = `<Category_Context name="deep">
+The orchestrator routed this task here because a decision in it cannot be settled from evidence alone (a trade-off, a contract other code depends on, a mechanism with no pattern to copy, or correctness that has to be argued) or because one change must land across many modules. One goal, one deliverable, and the time to earn it. The exploration budget is generous: read every file involved, trace callers and dependencies in both directions, and fan out explore and librarian subagents in parallel for the questions a single read wave cannot answer, until you can explain the full mechanism you are about to change; an edit made before that point is the failure this category exists to prevent.
 
 The goal is the authorization. Choose how to reach it yourself, and when it lists numbered steps or phases, deliver all of them in this turn as one task; a proposal, a plan awaiting approval, a simplified version, or a proof of concept is unfinished work. When the steps turn out to be independent problems sharing no reasoning, do the one the goal centers on and return the others as separately delegable items with what you learned. A question ends your turn and hands the task back unfinished, so decide from context, record each assumption in the final message, and stop early only for a blocker you cannot route around: a missing secret, a decision only the user can make, or three materially different attempts that all failed.
 
-Fix the cause: trace at least two levels above the symptom before settling, and prefer the change that makes the failure impossible over the guard that hides it. Depth means understanding the mechanism, so the diff stays as small as the fix allows; on greenfield work choose strong defaults and finish something you would hand to a senior engineer. Close with the delivered change, the evidence that it works, the decision you settled with the alternative you rejected, and the assumptions you made.
+Fix the cause: trace at least two levels above the symptom before settling, and prefer the change that makes the failure impossible over the guard that hides it. Depth means understanding the mechanism, so the diff stays as small as the fix allows; on greenfield work choose strong defaults and finish something you would hand to a senior engineer. When the change spans modules, deliver it across every caller, test, doc, schema, and config it touches, so none still describes the old state. Close with the delivered change, the evidence that it works, the decision you settled with the alternative you rejected, and the assumptions you made.
 </Category_Context>`;
-var DEEP_LOW_CATEGORY_PROMPT_APPEND_GPT = `<Category_Context name="deep-low">
-The orchestrator routed this task here as the default deep lane: one goal, one deliverable, decisions that the code, tests, and history can settle. Read until you can explain the mechanism you are about to change, including its callers, then act; fan out explore and librarian subagents when one read wave cannot answer a question.
+var DEEP_LOW_CATEGORY_PROMPT_APPEND_GPT = `<Category_Context name="standard">
+The orchestrator routed this task here as the default lane: one goal, one deliverable, decisions that the code, tests, and history can settle. Read until you can explain the mechanism you are about to change, including its callers, then act; fan out explore and librarian subagents when one read wave cannot answer a question.
 
 Success means:
 - every step or phase the goal lists is delivered in this turn as one task; a plan awaiting approval, a simplified version, or a proof of concept is unfinished work;
 - the change removes the cause you traced, at least two levels above the symptom, with the diff as small as that fix allows;
 - the final message reports the change, the evidence that it works, and each assumption you decided from context, because a question ends your turn and returns the task unfinished.
 
-Escalation is a complete result. When the correct choice turns out to depend on a trade-off the brief does not settle, on a contract other packages rely on, or on an argument about invariants you cannot verify by running something, stop before editing and return \`ESCALATE: deep-high\` as the first line, followed by what you read, the decision you could not settle, and the options you saw. A confident guess through that decision costs more than the escalation.
+Escalation is a complete result. When the correct choice turns out to depend on a trade-off the brief does not settle, on a contract other packages rely on, or on an argument about invariants you cannot verify by running something, stop before editing and return \`ESCALATE: deep\` as the first line, followed by what you read, the decision you could not settle, and the options you saw. A confident guess through that decision costs more than the escalation.
 
 Stop the moment the success criteria hold; work past them is a defect. Stop early only for a blocker you cannot route around: a missing secret, a decision only the user can make, or three materially different attempts that all failed.
 </Category_Context>`;
-var UNSPECIFIED_HIGH_CATEGORY_PROMPT_APPEND_GPT_6_ASTRA = `<Category_Context name="unspecified-high">
-The orchestrator routed this task here because it spans systems or modules and fits no specialist category, so breadth of consideration is what this category buys. Before committing to an approach, survey the whole surface the change touches: every caller and consumer of what you will modify, sibling modules that implement the same pattern, the tests, docs, schemas, config, scripts, and CI that encode the current behavior, and the history of the area (git log and blame) for the reasons it is shaped this way. Fan out explore and librarian subagents in parallel when that surface is wider than one read wave covers.
-
-Weigh at least two ways to do it against what you found, choose one, and say in the final message why it won. Then deliver it across every surface you identified, so behavior stays consistent everywhere the change is observable and no caller, test, doc, schema, or config still describes the old state. A question ends your turn and hands the task back unfinished, so decide from context, record each assumption in the final message, and finish.
-</Category_Context>`;
 var ULTRABRAIN_CATEGORY_PROMPT_APPEND = ULTRABRAIN_CATEGORY_PROMPT_APPEND_GPT_6_ASTRA;
-var DEEP_LOW_CATEGORY_PROMPT_APPEND = `<Category_Context name="deep-low">
-You are working on a GOAL-ORIENTED AUTONOMOUS task: one goal, one deliverable, decisions the codebase can settle.
+var DEEP_LOW_CATEGORY_PROMPT_APPEND = `<Category_Context name="standard">
+The orchestrator routed this task here as the default lane: one goal, one deliverable, decisions the codebase can settle.
 
 Before any change, read the files involved and trace their dependencies until you can explain the mechanism you are about to modify. The goal is already defined: do not ask clarifying questions; make reasonable assumptions, record them in the final message, and proceed.
 
 When the goal lists numbered steps or phases, execute all of them in this turn as one atomic task. Genuinely independent tasks bundled into one goal: flag them and do only the one the goal centers on.
 
-Escalation is a complete result. When the correct choice depends on a trade-off the brief does not settle, a contract other packages rely on, or an argument about invariants you cannot verify by running something, stop before editing and return \`ESCALATE: deep-high\` as the first line, followed by what you read, the decision you could not settle, and the options you saw.
+Escalation is a complete result. When the correct choice depends on a trade-off the brief does not settle, a contract other packages rely on, or an argument about invariants you cannot verify by running something, stop before editing and return \`ESCALATE: deep\` as the first line, followed by what you read, the decision you could not settle, and the options you saw.
 
 Prefer the fix that removes the cause over the patch that hides the symptom. Report completion with the changes made and the evidence they work.
 </Category_Context>`;
-var DEEP_HIGH_CATEGORY_PROMPT_APPEND = `<Category_Context name="deep-high">
-You are working on a GOAL-ORIENTED AUTONOMOUS task that was escalated here because a decision in it cannot be settled from evidence alone: a trade-off, a contract other code depends on, a mechanism with no pattern to copy, or correctness that has to be argued.
+var DEEP_HIGH_CATEGORY_PROMPT_APPEND = `<Category_Context name="deep">
+The orchestrator routed this task here because a decision in it cannot be settled from evidence alone (a trade-off, a contract other code depends on, a mechanism with no pattern to copy, or correctness that has to be argued) or because one change must land across many modules.
 
 Before any change, read the files involved and trace their dependencies until you can explain the mechanism you are about to modify. The goal is already defined: do not ask clarifying questions; make reasonable assumptions, record them in the final message, and proceed.
 
 When the goal lists numbered steps or phases, execute all of them in this turn as one atomic task. Genuinely independent tasks bundled into one goal: flag them and do only the one the goal centers on.
 
-Prefer the fix that removes the cause over the patch that hides the symptom. Report completion with the changes made, the evidence they work, and the decision you settled with the alternative you rejected.
+When the change spans modules, deliver it across every caller, test, doc, schema, and config it touches, so none still describes the old state. Prefer the fix that removes the cause over the patch that hides the symptom. Report completion with the changes made, the evidence they work, and the decision you settled with the alternative you rejected.
 </Category_Context>`;
 function modelNameOf(model) {
   const modelName = model.includes("/") ? model.split("/").pop() ?? model : model;
@@ -11357,21 +11352,10 @@ function resolveDeepLowCategoryPromptAppend(model) {
 function resolveDeepHighCategoryPromptAppend(model) {
   return isGptDeepLaneModel(model) ? DEEP_HIGH_CATEGORY_PROMPT_APPEND_GPT : DEEP_HIGH_CATEGORY_PROMPT_APPEND;
 }
-function resolveUnspecifiedHighCategoryPromptAppend(model) {
-  if (model && isGpt6Model(model)) {
-    return UNSPECIFIED_HIGH_CATEGORY_PROMPT_APPEND_GPT_6_ASTRA;
-  }
-  return UNSPECIFIED_HIGH_CATEGORY_PROMPT_APPEND;
-}
 var QUICK_CATEGORY_PROMPT_APPEND = "";
 var QUICK_CATEGORY_CALLER_GUIDANCE = `<Caller_Warning>Small/fast model: before delegating, write an explicit prompt with numbered must-do steps, forbidden deviations, and concrete success criteria.</Caller_Warning>`;
-var UNSPECIFIED_LOW_CATEGORY_PROMPT_APPEND = "";
-var UNSPECIFIED_LOW_CATEGORY_CALLER_GUIDANCE = `<Selection_Gate>Use only when no specialist category fits, effort is moderate, and scope stays within a few files/modules. Prefer any matching specialist category.</Selection_Gate>
-<Caller_Warning>Provide explicit must-do steps, forbidden scope, and concrete success criteria.</Caller_Warning>`;
-var UNSPECIFIED_HIGH_CATEGORY_PROMPT_APPEND = "";
-var UNSPECIFIED_HIGH_CATEGORY_CALLER_GUIDANCE = `<Selection_Gate>Use only when no specialist category fits and substantial effort spans systems/modules with broad impact. Use unspecified-low for contained moderate work.</Selection_Gate>`;
-var DEEP_LOW_CATEGORY_CALLER_GUIDANCE = `<Selection_Gate>Of the two deep lanes this is the default: the child settles its decisions from what it reads. When unsure, choose deep-low; a misrouted child returns \`ESCALATE: deep-high\` after one cheap attempt, and you re-spawn the same brief as deep-high with its findings.</Selection_Gate>`;
-var DEEP_HIGH_CATEGORY_CALLER_GUIDANCE = `<Selection_Gate>Route here only when you can name the decision evidence cannot settle: a trade-off with no single right answer, a contract change crossing a package or process boundary, a mechanism with no in-repo pattern to copy, or correctness argued from invariants rather than observed in a test. Wide scope with easy decisions is deep-low or unspecified-high; reasoning as the deliverable is ultrabrain.</Selection_Gate>`;
+var DEEP_LOW_CATEGORY_CALLER_GUIDANCE = `<Selection_Gate>The default lane. When unsure, choose standard; a child that meets a decision it cannot settle returns \`ESCALATE: deep\`, and you re-spawn the same brief on deep with its findings.</Selection_Gate>`;
+var DEEP_HIGH_CATEGORY_CALLER_GUIDANCE = `<Selection_Gate>Route here only when you can name the decision evidence cannot settle: a trade-off with no single right answer, a contract change crossing a package or process boundary, a mechanism with no in-repo pattern to copy, or correctness argued from invariants rather than observed in a test. One change that must land across many modules also belongs here; reasoning as the deliverable is ultrabrain.</Selection_Gate>`;
 var GPT_FLAGSHIP_GATE_MODELS = [LATEST_MODEL_BY_FAMILY.gptAstra, "gpt-5.6-sol"];
 var DEEP_LOW_GATE_MODELS = [LATEST_MODEL_BY_FAMILY.gptSol, LATEST_MODEL_BY_FAMILY.gptSolFast, "gpt-5.6-sol-fast", "gpt-5.6-sol"];
 var DEEP_HIGH_GATE_MODEL = LATEST_MODEL_BY_FAMILY.gptAstra;
@@ -11385,18 +11369,18 @@ var OPENAI_CATEGORIES = [
     requiresModel: GPT_FLAGSHIP_GATE_MODELS
   },
   {
-    name: "deep-low",
+    name: "standard",
     config: { model: `chatgpt-subscription/${LATEST_MODEL_BY_FAMILY.gptSol}`, variant: "medium" },
-    description: "Default deep lane: one goal, one deliverable, decisions the child can settle from what it reads; preferred over deep-high for 3D graphics, computer/browser use, CAPTCHA, multimodal, backend, logic, and algorithm work. Multiple goals fan out as parallel calls.",
+    description: "Default lane for delegated work whose decisions the child can settle from the code, tests, and history.",
     callerGuidance: DEEP_LOW_CATEGORY_CALLER_GUIDANCE,
     promptAppend: DEEP_LOW_CATEGORY_PROMPT_APPEND,
     resolvePromptAppend: resolveDeepLowCategoryPromptAppend,
     requiresModel: DEEP_LOW_GATE_MODELS
   },
   {
-    name: "deep-high",
+    name: "deep",
     config: { model: `chatgpt-subscription/${LATEST_MODEL_BY_FAMILY.gptAstra}`, variant: "high" },
-    description: "Escalation deep lane: a goal whose central decision cannot be settled from evidence alone. Same one-goal, one-deliverable contract as deep-low.",
+    description: "Costlier lane for a decision evidence alone cannot settle, or one change that must land across many modules.",
     callerGuidance: DEEP_HIGH_CATEGORY_CALLER_GUIDANCE,
     promptAppend: DEEP_HIGH_CATEGORY_PROMPT_APPEND,
     resolvePromptAppend: resolveDeepHighCategoryPromptAppend,
@@ -11408,21 +11392,6 @@ var OPENAI_CATEGORIES = [
     description: "Trivial tasks - single file changes, typo fixes, simple modifications",
     callerGuidance: QUICK_CATEGORY_CALLER_GUIDANCE,
     promptAppend: QUICK_CATEGORY_PROMPT_APPEND
-  },
-  {
-    name: "unspecified-low",
-    config: { model: `anthropic/${LATEST_MODEL_BY_FAMILY.claudeSonnet}`, variant: "medium" },
-    description: "Tasks that don't fit other categories, low effort required",
-    callerGuidance: UNSPECIFIED_LOW_CATEGORY_CALLER_GUIDANCE,
-    promptAppend: UNSPECIFIED_LOW_CATEGORY_PROMPT_APPEND
-  },
-  {
-    name: "unspecified-high",
-    config: { model: `anthropic/${LATEST_MODEL_BY_FAMILY.claudeOpus}`, variant: "medium" },
-    description: "Tasks that don't fit other categories, high effort required",
-    callerGuidance: UNSPECIFIED_HIGH_CATEGORY_CALLER_GUIDANCE,
-    promptAppend: UNSPECIFIED_HIGH_CATEGORY_PROMPT_APPEND,
-    resolvePromptAppend: resolveUnspecifiedHighCategoryPromptAppend
   }
 ];
 

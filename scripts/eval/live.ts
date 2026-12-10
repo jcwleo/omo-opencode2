@@ -108,7 +108,7 @@ const TASKS: readonly Task[] = [
   },
   {
     id: "t6-lane-refactor",
-    agent: "omo/unspecified-low",
+    agent: "omo/standard",
     prompt: "Refactor src/report.ts so dollar amounts are formatted in one place. Keep the output identical.",
     check: async (run) => {
       if (run.diff === "") return "no change made"

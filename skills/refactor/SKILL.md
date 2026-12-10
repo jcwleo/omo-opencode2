@@ -11,7 +11,8 @@ Some examples in this skill use tool names from other agent harnesses. In OpenCo
 | Example in this skill | OpenCode 2 |
 | --- | --- |
 | `task(subagent_type="explore", ...)`, `call_omo_agent(subagent_type="explore", ...)` | `subagent` with `agent: "omo/explore"` (likewise `omo/librarian`, `omo/plan-consultant`, `omo/plan-reviewer`, `omo/code-reviewer`, `omo/qa-executor`, `omo/gate-reviewer`) |
-| `task(category="<name>", ...)` | `subagent` with `agent: "omo/<name>"` (`omo/quick`, `omo/unspecified-low`, `omo/unspecified-high`, `omo/deep-low`, `omo/deep-high`, `omo/ultrabrain`, `omo/visual-engineering`, `omo/writing`, `omo/artistry`, `omo/architect`) |
+| `task(category="<name>", ...)` | `subagent` with `agent: "omo/<name>"` (`omo/quick`, `omo/standard`, `omo/deep`, `omo/ultrabrain`, `omo/visual-engineering`, `omo/writing`, `omo/artistry`, `omo/architect`) |
+| older lane names in plans or notes: `deep-low`, `unspecified-low` / `deep-high`, `unspecified-high` | `omo/standard` / `omo/deep` |
 | `run_in_background=true` | `background: true`; you are notified when it finishes, so never poll |
 | `background_output(...)`, `task_output(...)` | the result of a foreground `subagent` call, or the completion notice of a background one |
 | `task_send(to=..., message=...)` | `subagent` again with the earlier `sessionID` |
@@ -370,7 +371,7 @@ After each refactoring step:
 
 \`\`\`
 Task(
-  category="deep-high",
+  category="deep",
   prompt="Create a detailed refactoring plan:
 
   ## Refactoring Goal
@@ -658,14 +659,14 @@ When invoking the Plan agent in Phase 4.1, append this additional requirement to
    - total_atomic_steps: integer
    - file_independent_steps: integer (parallelizable, no cross-file blocker)
    - cross_file_dependent_steps: integer (has blockers)
-   - per_step_assignment: [{step_id, assigned_to: 'quick' | 'unspecified-low', blockedBy: [step_ids], rationale}]
+   - per_step_assignment: [{step_id, assigned_to: 'quick' | 'standard', blockedBy: [step_ids], rationale}]
    - dispatch_path_recommendation: 'team' | 'legacy' with reason
    - rationale for the composition
 \`\`\`
 
 **Classification rules** the plan agent must apply to each step:
 - \`quick\` - mechanical edits: LSP rename, extract variable, inline, simple move, signature change without call-site logic.
-- \`unspecified-low\` - logic-preserving refactors that need reasoning: extract function, restructure conditional, pattern transformation, cross-file API change.
+- \`standard\` - logic-preserving refactors that need reasoning: extract function, restructure conditional, pattern transformation, cross-file API change.
 - Recommend \`team\` path when \`file_independent_steps >= 3\`; recommend \`legacy\` otherwise.
 
 ## Phase 5 override: Dispatch path selection
@@ -674,7 +675,7 @@ Read the Team Staffing Recommendation from Phase 4. If any required field is mis
 
 Then choose the path:
 
-- **Team path (5.1-T)**: when the plan recommends \`team\` AND \`file_independent_steps >= 3\`. Members execute in parallel, Lead orchestrates, a \`deep-high\` verifier lives outside the team.
+- **Team path (5.1-T)**: when the plan recommends \`team\` AND \`file_independent_steps >= 3\`. Members execute in parallel, Lead orchestrates, a \`deep\` verifier lives outside the team.
 - **Legacy path (5.1-L)**: otherwise. Use the original 5.1 / 5.2 / 5.3 flow from above.
 
 Record the chosen path in the TodoWrite list.
@@ -701,18 +702,18 @@ Record the chosen path in the TodoWrite list.
     { "kind": "category", "category": "quick", "prompt": "Same contract as peer quick worker." },
     {
       "kind": "category",
-      "category": "unspecified-low",
+      "category": "standard",
       "prompt": "You handle logic-preserving refactors that need reasoning (extract function, restructure conditional, pattern transformation, cross-file API change). Read the task description's plan step carefully. Use the ast-grep skill helper or sg CLI to preview structural rewrites first, review the preview, then execute. If the step is ambiguous or would require out-of-scope changes, STOP and send team_send_message(teamRunId=<id>, to=\"lead\", summary=\"UNCLEAR\", body=<reason>) + team_task_update(status=pending). Same reporting contract as peer quick workers. Never run tests."
     },
-    { "kind": "category", "category": "unspecified-low", "prompt": "Same contract as peer unspecified-low worker." }
+    { "kind": "category", "category": "standard", "prompt": "Same contract as peer standard worker." }
   ]
 }
 \`\`\`
 
 Rationale for this composition:
 - **4 workers = team mode's parallel cap.** 5+ just queues.
-- **No verifier team member.** Verification needs \`deep-high\` reasoning (or \`unspecified-high\` fallback). In-team category routing downcasts to the category worker, which is weaker than required: the verifier runs OUTSIDE the team as a \`task(category="deep-high")\`.
-- **quick × 2** for mechanical edits, **unspecified-low × 2** for reasoning edits: mirrors the plan's split.
+- **No verifier team member.** Verification needs \`deep\` reasoning (or \`standard\` as the fallback). In-team category routing downcasts to the category worker, which is weaker than required: the verifier runs OUTSIDE the team as a \`task(category="deep")\`.
+- **quick × 2** for mechanical edits, **standard × 2** for reasoning edits: mirrors the plan's split.
 
 **Team lifecycle** (one team, reused until Phase 6 cleanup):
 
@@ -743,14 +744,14 @@ While any team task is \`pending | claimed | in_progress\`:
 - On a worker completion report, immediately dispatch an **external verifier** (verification runs OUTSIDE the team because team-member category routing downcasts to the category worker):
   \`\`\`
   task(
-    category="deep-high",
+    category="deep",
     load_skills=[],
     run_in_background=true,
     description="verify step <N>",
     prompt=<files touched + verify-spec commands + instruction to return "PASS" or "FAIL:<failing test + specific error + suggested revert hunks>">
   )
   \`\`\`
-  If \`deep\` is unavailable, fall back to \`category="unspecified-high"\`. Do not create a commit checkpoint until the verifier returns PASS.
+  If \`deep\` is unavailable, fall back to \`category="standard"\`. Do not create a commit checkpoint until the verifier returns PASS.
 - On a verifier PASS: make the commit checkpoint for that step (see original 5.3). Proceed.
 - On a verifier FAIL: Lead decides:
   - **Retry with fix hint**: \`team_task_update(status=pending)\` on the original step + \`team_send_message(teamRunId=<id>, to=<original member>, summary="retry", body=<specific failure from verifier>)\`. Runtime reassigns.

@@ -10,7 +10,8 @@ Some examples in this skill use tool names from other agent harnesses. In OpenCo
 | Example in this skill | OpenCode 2 |
 | --- | --- |
 | `task(subagent_type="explore", ...)`, `call_omo_agent(subagent_type="explore", ...)` | `subagent` with `agent: "omo/explore"` (likewise `omo/librarian`, `omo/plan-consultant`, `omo/plan-reviewer`, `omo/code-reviewer`, `omo/qa-executor`, `omo/gate-reviewer`) |
-| `task(category="<name>", ...)` | `subagent` with `agent: "omo/<name>"` (`omo/quick`, `omo/unspecified-low`, `omo/unspecified-high`, `omo/deep-low`, `omo/deep-high`, `omo/ultrabrain`, `omo/visual-engineering`, `omo/writing`, `omo/artistry`, `omo/architect`) |
+| `task(category="<name>", ...)` | `subagent` with `agent: "omo/<name>"` (`omo/quick`, `omo/standard`, `omo/deep`, `omo/ultrabrain`, `omo/visual-engineering`, `omo/writing`, `omo/artistry`, `omo/architect`) |
+| older lane names in plans or notes: `deep-low`, `unspecified-low` / `deep-high`, `unspecified-high` | `omo/standard` / `omo/deep` |
 | `run_in_background=true` | `background: true`; you are notified when it finishes, so never poll |
 | `background_output(...)`, `task_output(...)` | the result of a foreground `subagent` call, or the completion notice of a background one |
 | `task_send(to=..., message=...)` | `subagent` again with the earlier `sessionID` |
@@ -242,7 +243,7 @@ Paste evidence directly into each prompt: source code, the plain-text TUI captur
 ### Pass A - Design-system and functional integrity (deeper, strict)
 
 ```
-task(category="unspecified-high",
+task(category="deep",
   run_in_background=true,
   load_skills=[],
   description="Visual QA pass A: design-system and functional integrity",
@@ -296,7 +297,7 @@ BLOCKING: items that must be fixed; empty if PASS
 ### Pass B - Visual fidelity and CJK precision (focused)
 
 ```
-task(category="unspecified-high",
+task(category="deep",
   run_in_background=true,
   load_skills=[],
   description="Visual QA pass B: visual fidelity and CJK precision",
@@ -432,7 +433,7 @@ node "$SKILL_DIR/scripts/visual-qa.mjs" image-diff <reference.png> <actual.png>
    **OpenCode:**
 
    `````
-   task(category="unspecified-high",
+   task(category="deep",
      run_in_background=true,
      load_skills=[],
      description="Clone/design-system fidelity review",

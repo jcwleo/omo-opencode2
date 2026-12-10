@@ -9,7 +9,7 @@ import { STUB_ENV, startStubProvider, stubProviderConfig, type StubCall } from "
 
 const MODELS = ["claude-opus-5-5", "claude-fable-5-2", "claude-haiku-5-5", "gpt-6.2-astra"] as const
 const LANE_MODELS = ["claude-opus-5-5", "gpt-6.2-astra"] as const
-const LANES = ["quick", "unspecified-low", "unspecified-high", "deep-low", "deep-high", "ultrabrain", "visual-engineering", "writing", "artistry", "architect"].map((lane) => `omo/${lane}`)
+const LANES = ["quick", "standard", "deep", "ultrabrain", "visual-engineering", "writing", "artistry", "architect"].map((lane) => `omo/${lane}`)
 
 // System segments in the order OpenCode and the plugin append them; anything before the first marker is the preset.
 const SEGMENTS: readonly (readonly [string, string])[] = [

@@ -5,7 +5,8 @@ Some examples in this skill use tool names from other agent harnesses. In OpenCo
 | Example in this skill | OpenCode 2 |
 | --- | --- |
 | `task(subagent_type="explore", ...)`, `call_omo_agent(subagent_type="explore", ...)` | `subagent` with `agent: "omo/explore"` (likewise `omo/librarian`, `omo/plan-consultant`, `omo/plan-reviewer`, `omo/code-reviewer`, `omo/qa-executor`, `omo/gate-reviewer`) |
-| `task(category="<name>", ...)` | `subagent` with `agent: "omo/<name>"` (`omo/quick`, `omo/unspecified-low`, `omo/unspecified-high`, `omo/deep-low`, `omo/deep-high`, `omo/ultrabrain`, `omo/visual-engineering`, `omo/writing`, `omo/artistry`, `omo/architect`) |
+| `task(category="<name>", ...)` | `subagent` with `agent: "omo/<name>"` (`omo/quick`, `omo/standard`, `omo/deep`, `omo/ultrabrain`, `omo/visual-engineering`, `omo/writing`, `omo/artistry`, `omo/architect`) |
+| older lane names in plans or notes: `deep-low`, `unspecified-low` / `deep-high`, `unspecified-high` | `omo/standard` / `omo/deep` |
 | `run_in_background=true` | `background: true`; you are notified when it finishes, so never poll |
 | `background_output(...)`, `task_output(...)` | the result of a foreground `subagent` call, or the completion notice of a background one |
 | `task_send(to=..., message=...)` | `subagent` again with the earlier `sessionID` |
@@ -66,7 +67,7 @@ Spawn all three in parallel.
 ## The three prompts
 
 ```
-task(category="deep-high", load_skills=[], run_in_background=true,
+task(category="deep", load_skills=[], run_in_background=true,
      prompt="[CONTEXT: bug description + evidence captured so far, verbatim, with file:line refs]
 
      Framing A — OBVIOUS-BUT-MISSED.
@@ -80,7 +81,7 @@ task(category="deep-high", load_skills=[], run_in_background=true,
 
      Give me exactly three candidate causes ranked by likelihood, with one sentence each explaining why our evidence is consistent with each.")
 
-task(category="deep-high", load_skills=[], run_in_background=true,
+task(category="deep", load_skills=[], run_in_background=true,
      prompt="[CONTEXT: bug description + evidence captured so far]
 
      Framing B — SYSTEM-BOUNDARY.
@@ -96,7 +97,7 @@ task(category="deep-high", load_skills=[], run_in_background=true,
 
      Give me three candidate causes, each naming the specific boundary and the specific contract assumption that might be violated.")
 
-task(category="deep-high", load_skills=[], run_in_background=true,
+task(category="deep", load_skills=[], run_in_background=true,
      prompt="[CONTEXT: bug description + evidence captured so far]
 
      Framing C — INVARIANT-VIOLATION.

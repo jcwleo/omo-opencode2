@@ -18,7 +18,7 @@ OpenCode 2 서버 플러그인(`@opencode/plugin`)만 다루며, V1(`@opencode-a
 | 모델별 메인 프롬프트 (Senpi 프리셋 34개) | `src/prompts/main-prompt.ts`, `src/prompts/presets.ts` | 자기 system이 없는 에이전트(sisyphus, build, plan, `omo/<카테고리>`)의 첫 system 부분을, 그 요청의 실제 툴 목록(`event.tools`)으로 렌더링한 프리셋으로 교체. 첫 문장의 이름은 GPT 계열 `Codex`, Claude 계열 `Claude Code`, 나머지 `omo` (Anthropic 인증 플러그인이 `You are OpenCode`가 든 문단을 지우므로 OpenCode는 쓰지 않음). `mode: subagent` 에이전트(`omo/<카테고리>`)에는 라우팅 줄·Handoff·사용자 말투 규칙을 빼고 `## Delegated run`(위임 프롬프트가 곧 요청, 질문 불가, 최종 메시지만 읽힘)을 붙인 변형을 줌. `lspDiagnostics`가 켜져 있으면 "편집 결과에 LSP 오류가 이미 붙으니 다른 방법으로 바꾼 파일만 진단하라"로 진단 문장을 바꿈 |
 | 기본 에이전트 `sisyphus` | `src/agents/` | build의 설정(권한·설명·모델)을 복사한 primary 에이전트 `sisyphus`를 `editor.update`로 만들고 `editor.default`로 기본 지정. build는 지우지 않고 숨김(기존 build 세션 유지). 프롬프트는 build와 같은 모델별 메인 프롬프트. 사용자가 `default_agent`를 정하면 그 값이 우선 |
 | Exa 우선 웹 검색·페이지 읽기 지침 | `src/prompts/web-research.ts` | 모든 에이전트의 `session.hook("context")`에 공통 지침 추가 (`mainPrompt: false`여도 적용). 사용 가능한 Exa 도구를 우선하고, 미설정·미인증·연결 실패·권한 제한·호출 오류 시 기존 허용 도구 사용 |
-| 서브에이전트 17개 (`omo/*`), 기본 `general`·`explore` 제거 | `agents/omo/*.md`, `src/agents/` | md의 description·permissions·본문을 읽어 `ctx.agent.transform`의 `editor.update(<새 id>)`로 등록 (문서에 `add`가 없어 update가 새 에이전트를 만드는 동작을 씀, e2e가 확인). 사용자의 `agents.<id>` 설정은 그 뒤에 적용되어 우선함 |
+| 서브에이전트 15개 (`omo/*`), 기본 `general`·`explore` 제거 | `agents/omo/*.md`, `src/agents/` | md의 description·permissions·본문을 읽어 `ctx.agent.transform`의 `editor.update(<새 id>)`로 등록 (문서에 `add`가 없어 update가 새 에이전트를 만드는 동작을 씀, e2e가 확인). 사용자의 `agents.<id>` 설정은 그 뒤에 적용되어 우선함 |
 | 에이전트별 모델 선택 | `src/agents/` | 플러그인 옵션 `models`, 없으면 기본 폴백 체인을 `ctx.model.list()`와 맞춰 `ctx.agent.transform`으로 지정 (`omo.json[c]`의 모델 설정은 읽지 않음) |
 | 내장 MCP: context7, grep_app, ast_grep (Code Mode), lsp (`lsp_*` 일반 툴) | `src/mcp/` | `ctx.mcp.transform` (같은 이름을 사용자가 설정했으면 건드리지 않음) |
 | 주석 검사 (write/edit/patch 뒤) | `src/hooks/comment-checker.ts` | `ctx.tool.hook("execute.after")`로 결과에 "comment-checker found issues in ..." 추가. 바이너리 기본 문구(매번 해명·사과 요구, 대부분의 주석을 불필요하다고 봄) 대신 `--prompt`로 "주변 코드의 주석 밀도·관례에 맞거나 코드로 보일 수 없는 이유를 설명할 때만 남기라"는 짧은 지시를 씀 |
@@ -26,7 +26,7 @@ OpenCode 2 서버 플러그인(`@opencode/plugin`)만 다루며, V1(`@opencode-a
 | ulw-execute 이어가기 | `src/hooks/ulw-execute-continuation.ts` | `session.execution.succeeded` 뒤 `.omo/boulder.json`에 이 세션(`opencode2:<id>`)의 진행 중 계획이 있으면 `ctx.session.synthetic`으로 다음 턴 주입 (연속 8회, 같은 상태 반복 금지) |
 | omo 메모리 (Senpi와 같은 저장소) | `src/memory/` | 신원은 omo 규칙 그대로(`~/.omo/memory/agents/<id>/repo`, `OMO_MEMORY_HOME`, omo.json의 `memory.agent`/`auto_identity`). 세션 첫 턴의 HEAD로 고정한 `<memory>` 블록을 `session.hook("context")`에서 system에 추가하고 압축 뒤에만 다시 고정. `memory` 툴(7개 명령)은 `ctx.tool.transform`으로 등록하고 쓰기 잠금·git 커밋·`Omo-Session: opencode2:<id>` 트레일러·동의 확인을 Senpi와 같게 처리. 고정 뒤 바뀐 파일과 저장 넛지(`memory.nudge`, 기본 10턴)는 그 턴의 사용자 메시지 뒤에 `<memory_notice>`로 붙이고 이후 요청에서도 그 메시지에 남김. 저장소 `skills/`는 스킬로 등록 |
 | 백그라운드 메모리 정리: reflection·dream (기본 켜짐) | `src/memory/curation.ts`, `src/memory/personas/` | 숨긴 primary 에이전트 `omo-memory-reflection`·`omo-memory-dream`을 `editor.update`로 만들고, `ctx.session.create({ parentID, agent, model })`로 그 세션 아래 자식 세션을 띄워 `ctx.session.prompt`·`wait`로 돌림. reflection은 최상위 세션이 지난 reflection 뒤 `memory.reflection.trigger.step_count`(기본 25) 요청을 넘기고 실행을 마쳤을 때, 그리고 압축 직전(`on_compaction`)에 대화 요약본을 받음. dream은 마지막 실행이 끝나고 `memory.dream.idle_minutes`(기본 30) 동안 새 실행이 없고, 지난 dream에서 `min_hours_between`(기본 24) 시간이 지났고, 그 뒤 메모리 HEAD가 바뀌었을 때 파일 목록·system 토큰 추정·커밋 목록을 받음. 모델은 `omo/<memory.reflection.category>`(기본 quick)의 모델, 없으면 부모 세션 모델 |
-| 카테고리 프롬프트 (모델별 분기 포함) | `src/agents/` | `omo/<카테고리>` 요청에만 `session.hook("context")`로 `<Category_Context>` 추가(agy 레인은 Antigravity system prompt에 덧붙임). 역할 페르소나·고정 절차·취향/문체 규칙·강조어는 걷어내고 목표나 완료 기준만 남김: deep-low/deep-high(목표 전부 완수, `ESCALATE: deep-high`), ultrabrain(근거·반례·결정 완결 기준), architect(선택지 비교와 추천, advisory-only면 수정 없음), visual-engineering(변경마다 렌더링해 확인), writing(대상 문서의 언어·어조·관례에 맞춤), artistry(표준 밖 선택지 탐색), unspecified-high(GPT-6만). quick·unspecified-low는 없음 |
+| 카테고리 프롬프트 (모델별 분기 포함) | `src/agents/` | `omo/<카테고리>` 요청에만 `session.hook("context")`로 `<Category_Context>` 추가(agy 레인은 Antigravity system prompt에 덧붙임). 역할 페르소나·고정 절차·취향/문체 규칙·강조어는 걷어내고 목표나 완료 기준만 남김: standard/deep(목표 전부 완수, standard는 `ESCALATE: deep`, deep은 여러 모듈 변경을 모든 호출부·테스트·문서·설정까지 반영), ultrabrain(근거·반례·결정 완결 기준), architect(선택지 비교와 추천, advisory-only면 수정 없음), visual-engineering(변경마다 렌더링해 확인), writing(대상 문서의 언어·어조·관례에 맞춤), artistry(표준 밖 선택지 탐색). quick은 없음 |
 
 턴마다 붙이는 문구(포인터, ultrawork 알림, `<memory_notice>`)는 system이나 "가장 최근 사용자 메시지"가 아니라 그 턴을 연 사용자 메시지에 붙이고, 다음 턴부터도 같은 자리에 같은 바이트로 다시 붙입니다. provider의 프롬프트 캐시는 직전 요청과 처음 달라지는 바이트부터 놓치므로, 문구가 빠지거나 옮겨 가면 그 뒤 대화 전체를 다시 캐시에 씁니다(omo #6199·#6889와 같은 원칙). 툴을 쓰는 동안 OpenCode가 넣는 `Instructions from:` 사용자 메시지로도 문구가 옮겨 가지 않습니다. 붙인 자리는 서버 메모리에만 있어서, 서버를 다시 띄우면 그 전 턴의 문구는 빠지고 캐시를 한 번 놓칩니다.
 
@@ -41,7 +41,7 @@ reflection·dream 세션은 사용자가 보지 않는 동안 돌기 때문에 �
 
 키워드 감지는 Senpi의 `strip-quoted-regions.ts`를 그대로 가져와 같은 규칙을 씁니다. 따옴표·코드·인용 안의 언급, "do not use ..." 같은 부정문, 경로나 식별자의 일부는 무시합니다. 위임된 하위 세션에서는 동작하지 않습니다.
 
-프리셋 조립, 모델 → 프리셋 매칭, 카테고리 append의 GPT 분기, GPT-6 Astra 판별은 원본 함수를 `bun build`로 한 번 묶어 둔 `src/prompts/model-variants.generated.js`를 씁니다. Senpi처럼 요청마다 실제 툴로 렌더링하므로 GPT 모델은 `patch`, 그 밖의 모델은 `edit`/`write` 지시를 받고, 카테고리 레인에는 막힌 `subagent`·`question`이 나오지 않습니다(deep-*·unspecified-*의 `subagent`는 `omo/explore`·`omo/librarian`만 열려 있어 나옴). OpenCode 기본 프롬프트가 넣던 툴 안내 문장도 `## Tool Guidelines`로 함께 붙습니다. 맞는 프리셋이 없는 모델(예: `opencode/big-pickle`)은 OpenCode 기본 프롬프트를 그대로 씁니다. GPT-6.2 계열(Astra·Sol)은 `gpt-6-2` 프리셋을 씁니다. 이 프리셋은 senpi v2026.11.23의 `gpt-6.2` 2판(규칙 표 방식)을 OpenCode 2 툴 이름(`todowrite`, `subagent`, `shell`)으로 옮긴 것입니다. 그 밖의 GPT-6 계열은 `gpt-6-astra` 프리셋을 씁니다. GPT-6.2의 ultrawork 본문(`skills/ultrawork-gpt-6-2`)도 omo 5.1.83의 GPT 전용 지시문(`references/gpt.md`)을 옮긴 것입니다.
+프리셋 조립, 모델 → 프리셋 매칭, 카테고리 append의 GPT 분기, GPT-6 Astra 판별은 원본 함수를 `bun build`로 한 번 묶어 둔 `src/prompts/model-variants.generated.js`를 씁니다. Senpi처럼 요청마다 실제 툴로 렌더링하므로 GPT 모델은 `patch`, 그 밖의 모델은 `edit`/`write` 지시를 받고, 카테고리 레인에는 막힌 `subagent`·`question`이 나오지 않습니다(standard·deep의 `subagent`는 `omo/explore`·`omo/librarian`만 열려 있어 나옴). OpenCode 기본 프롬프트가 넣던 툴 안내 문장도 `## Tool Guidelines`로 함께 붙습니다. 맞는 프리셋이 없는 모델(예: `opencode/big-pickle`)은 OpenCode 기본 프롬프트를 그대로 씁니다. GPT-6.2 계열(Astra·Sol)은 `gpt-6-2` 프리셋을 씁니다. 이 프리셋은 senpi v2026.11.23의 `gpt-6.2` 2판(규칙 표 방식)을 OpenCode 2 툴 이름(`todowrite`, `subagent`, `shell`)으로 옮긴 것입니다. 그 밖의 GPT-6 계열은 `gpt-6-astra` 프리셋을 씁니다. GPT-6.2의 ultrawork 본문(`skills/ultrawork-gpt-6-2`)도 omo 5.1.83의 GPT 전용 지시문(`references/gpt.md`)을 옮긴 것입니다.
 
 Exa 우선 정책은 도구 선택 지침이며 `websearch`·`webfetch`의 구현이나 검색 공급자 설정을 바꾸지 않습니다. Exa MCP는 사용자가 `exa`라는 이름으로 연결하며, 플러그인이 자동 설치하거나 로그인을 요구하지 않습니다. Code Mode의 부분 카탈로그에 도구가 안 보이면 검색해서 확인합니다. 라이브러리 문서는 Context7 등 전용 도구를 우선하고, 원시 HTML·직접 HTTP 조회는 `webfetch`를 씁니다. 읽기 전용 에이전트에는 필요한 도구만 허용합니다: librarian은 Exa 검색·읽기, explore·plan-consultant·plan-reviewer는 Exa 읽기와 Code Mode 호출 경로를 허용하며, 다른 MCP 도구와 파일 수정 권한은 열지 않습니다. 사용자 권한 설정은 계속 우선합니다.
 
@@ -60,7 +60,7 @@ omo-opencode2/
 │   ├── hooks/                # 주석 검사, LSP 편집 후 진단, ulw-execute 이어가기
 │   ├── memory/               # omo 메모리: 투영, 턴 알림·넛지, memory 툴, 저장소 스킬, 백그라운드 reflection·dream과 그 페르소나
 │   └── omo/                  # omo 원본 함수 번들(core.generated.js)과 공용 도우미
-├── agents/omo/               # 서브에이전트 17개 정의 (frontmatter: description·permissions, 본문: system 프롬프트)
+├── agents/omo/               # 서브에이전트 15개 정의 (frontmatter: description·permissions, 본문: system 프롬프트)
 ├── skills/                   # 스킬 (각 SKILL.md와 부속 파일)
 ├── runtime/                  # ast-grep-mcp, lsp-daemon, 메모리 git 훅 검사기 memory-hook.js (모두 JS 번들)
 └── tests/e2e/                # 격리 서버 e2e: harness, 요청 기록 probe 플러그인, 대역 provider, live·scripted 테스트
@@ -111,12 +111,12 @@ OpenCode 2의 플러그인 CLI로 GitHub에서 바로 설치합니다. clone이�
 
 플러그인 옵션을 주려면 `plugins`에 추가된 문자열 항목을 아래 예시처럼 `{ "package": ..., "options": ... }` 객체로 바꿉니다. 프로젝트 하나에만 쓰려면 CLI 대신 그 프로젝트의 `opencode.json[c]` `plugins`에 같은 문자열을 넣습니다. 예전처럼 clone한 경로를 `plugins`에 넣어 두었다면 그 항목을 지우고 위 명령으로 바꿉니다(이 저장소를 고치면서 쓸 때만 경로 방식을 씁니다, 아래 "개발").
 
-플러그인이 `omo/*` 서브에이전트 17개를 `agents/omo/*.md`에서 읽어 직접 등록하고, 역할이 겹치는 OpenCode 기본 서브에이전트 `general`과 `explore`를 지웁니다(`explore`는 `omo/explore`, `general`은 `omo/deep-*`·`omo/unspecified-*`와 겹쳐 메인 에이전트가 omo 라우팅을 건너뛸 수 있음). 기본 에이전트를 남기려면 플러그인 옵션 `"removeBuiltinSubagents": false`를 줍니다. 기본(primary) 에이전트는 build 대신 `sisyphus`로 바뀌어, 에이전트 선택에 Sisyphus가 보이면 플러그인이 적용된 것입니다(내용은 build와 같고 build는 숨겨짐). 예전처럼 `~/.config/opencode/agents/omo`에 에이전트 파일을 복사해 두었다면 지웁니다(남아 있으면 같은 정의가 설정 쪽에서 한 번 더 적용됨).
+플러그인이 `omo/*` 서브에이전트 15개를 `agents/omo/*.md`에서 읽어 직접 등록하고, 역할이 겹치는 OpenCode 기본 서브에이전트 `general`과 `explore`를 지웁니다(`explore`는 `omo/explore`, `general`은 `omo/standard`·`omo/deep`과 겹쳐 메인 에이전트가 omo 라우팅을 건너뛸 수 있음). 기본 에이전트를 남기려면 플러그인 옵션 `"removeBuiltinSubagents": false`를 줍니다. 기본(primary) 에이전트는 build 대신 `sisyphus`로 바뀌어, 에이전트 선택에 Sisyphus가 보이면 플러그인이 적용된 것입니다(내용은 build와 같고 build는 숨겨짐). 예전처럼 `~/.config/opencode/agents/omo`에 에이전트 파일을 복사해 두었다면 지웁니다(남아 있으면 같은 정의가 설정 쪽에서 한 번 더 적용됨).
 
 **필수 설정** `experimental`의 두 값은 OpenCode 설정이라 플러그인이 바꿀 수 없으므로 직접 넣어야 합니다.
 
 - `"todo": true`: 메인 프롬프트와 ulw 스킬이 쓰는 `todowrite` 툴이 생깁니다.
-- `"subagent_depth": 2`: deep-*·unspecified-* 레인은 카테고리 프롬프트가 explore·librarian을 병렬로 띄우라고 지시하고, 권한도 `omo/explore`·`omo/librarian` 호출만 허용합니다. OpenCode 기본값(1)에서는 서브에이전트가 다시 서브에이전트를 띄울 수 없어 이 지시를 따를 수 없습니다. 다른 레인과 explore·librarian 자신은 아무것도 띄우지 못하므로 깊이는 2를 넘지 않습니다.
+- `"subagent_depth": 2`: standard·deep 레인은 카테고리 프롬프트가 explore·librarian을 병렬로 띄우라고 지시하고, 권한도 `omo/explore`·`omo/librarian` 호출만 허용합니다. OpenCode 기본값(1)에서는 서브에이전트가 다시 서브에이전트를 띄울 수 없어 이 지시를 따를 수 없습니다. 다른 레인과 explore·librarian 자신은 아무것도 띄우지 못하므로 깊이는 2를 넘지 않습니다.
 
 ```jsonc
 {
@@ -126,7 +126,7 @@ OpenCode 2의 플러그인 CLI로 GitHub에서 바로 설치합니다. clone이�
       "package": "github:jcwleo/omo-opencode2",
       "options": {
         // 선택: 폴백 체인 대신 쓸 모델을 에이전트별로 지정 (`agy/<agy models id>`는 그 에이전트를 Antigravity로 실행)
-        "models": { "omo/quick": "anthropic/claude-haiku-5-5", "omo/deep-low": "openai/gpt-6.2-sol#medium", "omo/artistry": "agy/gemini-4-neon-high" },
+        "models": { "omo/quick": "anthropic/claude-haiku-5-5", "omo/standard": "openai/gpt-6.2-sol#medium", "omo/artistry": "agy/gemini-4-neon-high" },
         // 기본 true: OpenAI GPT-6.2 Astra(일반·Fast·Ultrafast)에 Senpi 입력 예산을 적용
         "gpt62AstraLimits": true,
         // 선택: false면 모델별 메인 프롬프트 교체를 끄고 OpenCode 기본 프롬프트를 씀
@@ -159,7 +159,7 @@ OpenCode 2의 플러그인 CLI로 GitHub에서 바로 설치합니다. clone이�
 ```
 
 모델 우선순위는 플러그인 옵션 `models` → 기본 폴백 체인입니다. `omo.json[c]`의 `categories`·`agents` 모델 목록은 읽지 않습니다. 플러그인 옵션 값은 사용 가능 여부를 확인하지 않고 그대로 쓰고, 기본 폴백 체인은 연결된 모델 중 위에서부터 처음 쓸 수 있는 것을 고르며, 모델에 그 variant가 없으면 variant를 생략합니다.
-`src/agents/routing.generated.json`에서 `deep-low`의 기본 후보는 `gpt-6.2-sol#medium`, `deep-high`의 기본 후보는 `gpt-6.2-astra#high` 하나씩입니다(omo native 5.1.83 기준). 두 레인에는 Opus나 구형 GPT 폴백이 없습니다. `unspecified-low`와 `unspecified-high`는 기존 체인을 유지하며 첫 후보는 각각 `claude-opus-5-5#high`, `gpt-6.2-astra#high`입니다.
+`src/agents/routing.generated.json`에서 `standard`는 `gpt-6.2-astra#medium`, `gpt-6.2-sol#medium`, `claude-opus-5-5#high` 순이고 그 뒤로 예전 unspecified-low 체인이 폴백으로 붙습니다. `deep`은 `claude-opus-5-5#high`, `gpt-6.2-astra#high` 순이고 그 뒤로 `glm-5.3#max`, `kimi-k3#max`가 붙습니다. 예전 레인 deep-low·unspecified-low는 `standard`로, deep-high·unspecified-high는 `deep`으로 합쳤습니다(작업 모양 분류가 실제로는 모델·노력 두 단계였고, deep-high와 unspecified-high는 모델·권한까지 같았음). 플러그인 옵션 `models`에 예전 키(`omo/deep-low` 등)를 쓰면 새 레인에 적용되고, 새 키가 함께 있으면 새 키가 우선합니다. OpenCode 설정의 `agents.omo/deep-low` 같은 항목은 새 id로 옮겨야 합니다.
 omo native(5.1.99)가 Gemini(`gemini-4-argon` low)를 첫 후보로 두는 `visual-engineering`과 `writing`은 맨 앞에 agy 단(`"providers": ["agy"]`)을 둡니다: `visual-engineering`은 `gemini-4-neon-xhigh`, `writing`은 native의 낮은 effort를 따라 `gemini-4-neon-low`입니다. agy를 쓸 수 없으면 이 단을 건너뛰고 그 아래 기존 체인(각각 `claude-opus-5-5#xhigh`, `claude-opus-5-5#low`부터)을 씁니다. agy 단은 체인 맨 앞에 있을 때만 쓰입니다.
 설정의 `agents`에 사용자가 직접 모델을 적어 두면 플러그인은 그 값을 덮어쓰지 않습니다.
 체인에 맞는 모델이 하나도 없으면 모델을 지정하지 않으므로 세션 모델을 그대로 씁니다.
@@ -177,7 +177,7 @@ omo native(5.1.99)가 Gemini(`gemini-4-argon` low)를 첫 후보로 두는 `visu
 - 에이전트의 system 프롬프트와 카테고리 프롬프트를 agy의 `_meta.antigravity.systemPrompt.append`로 넘깁니다. 표준 ACP `systemPrompt`는 agy가 받기만 하고 무시합니다.
 - Antigravity의 편집·명령 요청은 호출자가 아니라 그 서브에이전트 자신의 권한 규칙으로 판정하고, 호출자의 `subagent` 권한(어떤 에이전트를 띄울 수 있는지)도 그대로 검사합니다.
 - agy가 꺼져 있거나 OpenCode 서비스의 PATH에 없으면 agy 툴과 이 라우팅이 모두 꺼지고, 그 에이전트는 기본 폴백 체인(agy 단 다음부터)을 씁니다. 이때 `models`에 직접 적은 `agy/` 지정이 있으면 그 에이전트 이름과 이유(PATH에 없음, `"agy": false`)를 서버 로그에 경고로 남깁니다. 체인 맨 앞의 기본 agy 단만 있으면 경고하지 않습니다. 새 호출을 agy가 시작하지 못하면(로그아웃, 모르는 모델 id) 만든 자식 세션을 지우고 그 호출을 기존 OpenCode 서브에이전트로 실행합니다(서버 로그에 경고). Antigravity 대화를 이어가는 호출은 대신 실행할 곳이 없어 오류를 돌려줍니다.
-- 그 에이전트는 Antigravity 안에서 Antigravity의 툴로 일하므로 OpenCode 스킬·MCP·LSP 진단·주석 검사·omo 메모리를 쓰지 못하고 하위 서브에이전트도 띄우지 못합니다. explore·librarian을 띄우라는 deep-* 레인보다 visual-engineering처럼 혼자 끝내는 레인에 맞습니다.
+- 그 에이전트는 Antigravity 안에서 Antigravity의 툴로 일하므로 OpenCode 스킬·MCP·LSP 진단·주석 검사·omo 메모리를 쓰지 못하고 하위 서브에이전트도 띄우지 못합니다. explore·librarian을 띄우라는 standard·deep 레인보다 visual-engineering처럼 혼자 끝내는 레인에 맞습니다.
 
 `gpt62AstraLimits`는 등록된 `openai` GPT-6.2 Astra 세 모델의 `limit`을 전체(`context`) 728,000, 입력(`input`) 600,000, 출력(`output`) 128,000토큰으로 설정합니다. Senpi의 `contextWindow`는 전체가 아닌 입력 예산입니다. Sol과 다른 provider는 변경하지 않습니다. OpenCode의 기존 한도를 그대로 쓰려면 플러그인 옵션에 `"gpt62AstraLimits": false`를 넣으세요.
 
@@ -204,7 +204,7 @@ bun run eval:static -- --base <커밋> [--out <파일.json>]                    
 
 `eval:static`(`scripts/eval/static.ts`)은 대역 모델로 격리 서버를 띄워 실제 요청을 기록하고, sisyphus(Claude 3종·GPT-6.2)와 카테고리 레인 10개(Opus 5.5·GPT-6.2)의 system을 프리셋·카테고리·스킬 목록·Exa 지침·메모리 블록별로, 툴 정의 크기, 훅이 툴 결과에 붙이는 문구(주석 검사·LSP), user 메시지에 붙는 문구(ultrawork 지시문, ulw-plan 언급)를 토큰 추정치(글자 수/4)로 냅니다. `--base`를 주면 그 커밋을 임시 worktree로 같은 방식으로 재서 차이를 붙입니다. 모델 응답은 없으므로 행동·정확도는 재지 않습니다. MCP·agy·reflection·dream은 끈 상태로 잽니다.
 
-`bun run eval:live -- [--model anthropic/claude-opus-5-5] [--base <커밋>] [--reps 3] [--tasks t1-explain,...] [--out <파일.json>]`(`scripts/eval/live.ts`)은 실제 모델로 작은 과제 6개를 돌려 버전끼리 비교합니다: 설명 질문(수정하지 않아야 함), 테스트가 깨진 버그 수정, "정리해줘"(확인 없이 고치지 않아야 함), 여러 파일에 걸친 이름 바꾸기, 환경 변수 조사, `omo/unspecified-low`에 직접 맡긴 리팩터링. 과제마다 통과 여부(검증 명령·답변·git 상태로 판정), 입력·출력 토큰, 비용, 툴 호출, 서브에이전트 수, 걸린 시간을 `experimental.session.stats`의 전후 차이로 재고 반복 평균을 냅니다. 한도 초과 같은 실행 오류는 통과율과 평균에서 빼고 따로 셉니다. 자격 증명은 실제 OpenCode의 것을 `live.test.ts`와 같은 방식으로 가져오며, 과제 수×반복×버전만큼 실제로 과금됩니다. `--model stub/<id>`는 "ok"만 답하는 대역으로 경로만 확인합니다.
+`bun run eval:live -- [--model anthropic/claude-opus-5-5] [--base <커밋>] [--reps 3] [--tasks t1-explain,...] [--out <파일.json>]`(`scripts/eval/live.ts`)은 실제 모델로 작은 과제 6개를 돌려 버전끼리 비교합니다: 설명 질문(수정하지 않아야 함), 테스트가 깨진 버그 수정, "정리해줘"(확인 없이 고치지 않아야 함), 여러 파일에 걸친 이름 바꾸기, 환경 변수 조사, `omo/standard`에 직접 맡긴 리팩터링. 과제마다 통과 여부(검증 명령·답변·git 상태로 판정), 입력·출력 토큰, 비용, 툴 호출, 서브에이전트 수, 걸린 시간을 `experimental.session.stats`의 전후 차이로 재고 반복 평균을 냅니다. 한도 초과 같은 실행 오류는 통과율과 평균에서 빼고 따로 셉니다. 자격 증명은 실제 OpenCode의 것을 `live.test.ts`와 같은 방식으로 가져오며, 과제 수×반복×버전만큼 실제로 과금됩니다. `--model stub/<id>`는 "ok"만 답하는 대역으로 경로만 확인합니다.
 
 - 각 테스트 파일은 임시 폴더에 HOME·XDG·`OMO_MEMORY_HOME`을 따로 두고 `opencode serve`를 띄웁니다. 픽스처 프로젝트에는 AGENTS.md(루트·하위), `.omo/omo.jsonc`, TypeScript가 들어 있습니다. 마지막 테스트가 실제 `opencode.db` 세션 수와 실제 memory 루트가 그대로인지 확인합니다.
 - 검증은 모델의 답이 아니라 `tests/e2e/probe` 플러그인이 `session.hook("http.request")`로 기록한 실제 요청(system, 툴 결과, 사용자 메시지)과 저장소·파일 상태로 합니다. 모델에 의존하는 테스트는 "이 툴을 이 JSON 입력으로 정확히 한 번 호출하라"고 지시하고, 모델이 따르지 않으면 실제로 본 툴 호출 목록과 함께 실패합니다.

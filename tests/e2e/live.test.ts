@@ -121,7 +121,7 @@ describe("plugin surface", () => {
     expect(Object.keys(statuses).sort()).toEqual(["ast_grep", "context7", "grep_app", "lsp"])
   })
 
-  test("routes omo agents through the models option and ignores omo.jsonc models", async () => {
+  test("routes omo agents through the models option, old lane keys included, and ignores omo.jsonc models", async () => {
     const agentFiles = readdirSync(join(PLUGIN_ROOT, "agents/omo")).filter((file) => file.endsWith(".md"))
     const listed = await box.api<{ data: { id: string; model?: { providerID: string; id: string; variant?: string } }[] }>("agent.list")
     const omo = listed.data.filter((agent) => agent.id.startsWith("omo/"))
@@ -129,7 +129,7 @@ describe("plugin surface", () => {
     const model = (id: string) => omo.find((agent) => agent.id === id)?.model
     const expected = { providerID: PROVIDER, id: MODEL_ID, ...(VARIANT === undefined ? {} : { variant: VARIANT }) }
     expect(model("omo/quick")).toMatchObject(expected)
-    expect(model("omo/deep-low")).toMatchObject(expected)
+    expect(model("omo/standard")).toMatchObject(expected)
     expect(model("omo/writing")?.id).not.toBe(MODEL_ID)
   })
 
@@ -140,11 +140,11 @@ describe("plugin surface", () => {
     expect(ids).not.toContain("explore")
     expect(listed.filter((agent) => agent.id.startsWith("omo/")).every((agent) => agent.mode === "subagent")).toBe(true)
     const subagentRules = (id: string) => listed.find((agent) => agent.id === id)?.permissions.filter((rule) => rule.action === "subagent").map((rule) => `${rule.resource}:${rule.effect}`)
-    expect(subagentRules("omo/deep-low")).toEqual(["*:deny", "omo/explore:allow", "omo/librarian:allow"])
+    expect(subagentRules("omo/standard")).toEqual(["*:deny", "omo/explore:allow", "omo/librarian:allow"])
     expect(subagentRules("omo/quick")).toEqual(["*:deny"])
     const explorePrompt = readFileSync(join(PLUGIN_ROOT, "agents/omo/explore.md"), "utf8").replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "").trim()
     expect(listed.find((agent) => agent.id === "omo/explore")?.system).toBe(explorePrompt)
-    expect(listed.find((agent) => agent.id === "omo/deep-low")?.system).toBeUndefined()
+    expect(listed.find((agent) => agent.id === "omo/standard")?.system).toBeUndefined()
   })
 })
 
@@ -243,10 +243,10 @@ describe(`omo subagents on ${MODEL}`, () => {
     expect(toolNames(box.lastRequest(session))).toContain("skill")
   })
 
-  test("omo/deep-low gets its category context", async () => {
+  test("omo/standard gets its category context", async () => {
     const session = newSessionID()
-    await box.run(session, "Reply with exactly the word pong.", { agent: "omo/deep-low" })
-    const append = categoryPromptAppend("deep-low", MODEL_ID)
+    await box.run(session, "Reply with exactly the word pong.", { agent: "omo/standard" })
+    const append = categoryPromptAppend("standard", MODEL_ID)
     expect(append).toBeTruthy()
     expect(systemText(box.lastRequest(session))).toContain(append ?? "")
   })
