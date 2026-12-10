@@ -74,7 +74,8 @@ export function readConfiguredAgyRoutes(options: Readonly<Record<string, unknown
 }
 
 export function categoryAppendFor(agentId: string, modelId: string): string | undefined {
-  return CATEGORY_AGENT_IDS.has(agentId) ? categoryPromptAppend(agentId.slice(CATEGORY_AGENT_PREFIX.length), modelId) : undefined
+  const append = CATEGORY_AGENT_IDS.has(agentId) ? categoryPromptAppend(agentId.slice(CATEGORY_AGENT_PREFIX.length), modelId) : undefined
+  return append === "" ? undefined : append
 }
 
 async function resolveAgentModels(

@@ -231,18 +231,24 @@ describe(`omo subagents on ${MODEL}`, () => {
     expect(systemText(body).startsWith(presetHead())).toBe(false)
   })
 
-  test("omo/quick runs on the models option model with its category context", async () => {
+  test("omo/quick runs on the models option model with the delegated preset and no category context", async () => {
     const session = newSessionID()
     await box.run(session, "Reply with exactly the word pong.", { agent: "omo/quick" })
     expect(box.requestModels(session).every((model) => model === MODEL_REF)).toBe(true)
-    const append = categoryPromptAppend("quick", MODEL_ID)
-    expect(append).toBeDefined()
     const system = systemText(box.lastRequest(session))
-    expect(system).toContain(append ?? "")
     expect(system.startsWith(presetHead(true))).toBe(true)
     expect(system).toContain("## Delegated run")
     expect(system).not.toContain("## Handoff")
+    expect(system).not.toContain("<Category_Context")
     expect(toolNames(box.lastRequest(session))).toContain("skill")
+  })
+
+  test("omo/deep-low gets its category context", async () => {
+    const session = newSessionID()
+    await box.run(session, "Reply with exactly the word pong.", { agent: "omo/deep-low" })
+    const append = categoryPromptAppend("deep-low", MODEL_ID)
+    expect(append).toBeTruthy()
+    expect(systemText(box.lastRequest(session))).toContain(append ?? "")
   })
 })
 
