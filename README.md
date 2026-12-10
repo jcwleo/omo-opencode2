@@ -199,7 +199,10 @@ bun run test:e2e:stub   # 같은 live 테스트를 테스트 프로세스 안의
 OMO_E2E_MODEL=opencode/deepseek-v4.1-flash-free bun test tests/e2e/live.test.ts   # 다른 모델로
 OMO_E2E_MODEL='openai/gpt-6.2-sol#high' bun test tests/e2e                          # 실제 OpenCode에 연결한 provider로
 OMO_E2E_KEEP=1 bun run test:e2e:stub                                                # 샌드박스(서버 로그, probe.jsonl) 남기기
+bun run eval:static -- --base <커밋> [--out <파일.json>]                              # 프롬프트 크기를 그 커밋과 비교
 ```
+
+`eval:static`(`scripts/eval/static.ts`)은 대역 모델로 격리 서버를 띄워 실제 요청을 기록하고, sisyphus(Claude 3종·GPT-6.2)와 카테고리 레인 10개(Opus 5.5·GPT-6.2)의 system을 프리셋·카테고리·스킬 목록·Exa 지침·메모리 블록별로, 툴 정의 크기, 훅이 툴 결과에 붙이는 문구(주석 검사·LSP), user 메시지에 붙는 문구(ultrawork 지시문, ulw-plan 언급)를 토큰 추정치(글자 수/4)로 냅니다. `--base`를 주면 그 커밋을 임시 worktree로 같은 방식으로 재서 차이를 붙입니다. 모델 응답은 없으므로 행동·정확도는 재지 않습니다. MCP·agy·reflection·dream은 끈 상태로 잽니다.
 
 - 각 테스트 파일은 임시 폴더에 HOME·XDG·`OMO_MEMORY_HOME`을 따로 두고 `opencode serve`를 띄웁니다. 픽스처 프로젝트에는 AGENTS.md(루트·하위), `.omo/omo.jsonc`, TypeScript가 들어 있습니다. 마지막 테스트가 실제 `opencode.db` 세션 수와 실제 memory 루트가 그대로인지 확인합니다.
 - 검증은 모델의 답이 아니라 `tests/e2e/probe` 플러그인이 `session.hook("http.request")`로 기록한 실제 요청(system, 툴 결과, 사용자 메시지)과 저장소·파일 상태로 합니다. 모델에 의존하는 테스트는 "이 툴을 이 JSON 입력으로 정확히 한 번 호출하라"고 지시하고, 모델이 따르지 않으면 실제로 본 툴 호출 목록과 함께 실패합니다.

@@ -17,7 +17,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test:e2e": "bun test tests/e2e",
-    "test:e2e:stub": "OMO_E2E_MODEL=stub bun test tests/e2e"
+    "test:e2e:stub": "OMO_E2E_MODEL=stub bun test tests/e2e",
+    "eval:static": "bun scripts/eval/static.ts"
   },
   "peerDependencies": {
     "effect": "^4.0.0"
