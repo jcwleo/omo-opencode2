@@ -150,6 +150,8 @@ export interface SandboxOptions {
   readonly config?: Record<string, unknown>
   /** Plugin checkout to load instead of this one, such as a worktree of an older commit. */
   readonly pluginRoot?: string
+  /** More plugin specs to load, such as the sign-in plugin a provider's credential needs. */
+  readonly extraPlugins?: readonly string[]
 }
 
 export class Sandbox {
@@ -194,7 +196,7 @@ export class Sandbox {
       "opencode.jsonc": `${JSON.stringify(
         {
           $schema: "https://opencode.ai/config.json",
-          plugins: [{ package: options.pluginRoot ?? PLUGIN_ROOT, options: options.pluginOptions ?? {} }, join(PLUGIN_ROOT, "tests/e2e/probe")],
+          plugins: [{ package: options.pluginRoot ?? PLUGIN_ROOT, options: options.pluginOptions ?? {} }, join(PLUGIN_ROOT, "tests/e2e/probe"), ...(options.extraPlugins ?? [])],
           ...(options.providers === undefined ? {} : { providers: options.providers }),
           ...options.config,
         },
