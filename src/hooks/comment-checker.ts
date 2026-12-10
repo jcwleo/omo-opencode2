@@ -10,6 +10,14 @@ import {
 import { appendToolText, isRecord, omoLogger } from "../omo/shared.ts"
 import { absolutePath, MUTATION_TOOLS } from "./mutated-files.ts"
 
+// The binary's default message demands an explanation or apology per comment and treats most comments as unnecessary,
+// which overrides the presets' rule to match the surrounding comment density. `{{comments}}` marks the detected block.
+const COMMENT_PROMPT = [
+  "Comments in this change (one that was already in the file before this edit is not new):",
+  "{{comments}}",
+  "Keep a new comment only when it matches the comment density and conventions of the surrounding code, or explains a reason the code cannot show; otherwise remove it. Decide without reporting this check to the user.",
+].join("\n")
+
 type CheckTarget = { readonly filePath: string; readonly toolName: string; readonly toolInput: CommentCheckerHookInput["tool_input"] }
 
 // The checker finds nothing in an `apply_patch` call that carries only a path, so each patched file is
@@ -69,7 +77,7 @@ export async function registerCommentChecker(ctx: Plugin.Context): Promise<void>
         tool_input: toolInput,
         tool_response: { content: event.result.content },
       }
-      const result = await defaultRunCommentChecker({ binaryPath, hookInput })
+      const result = await defaultRunCommentChecker({ binaryPath, hookInput, customPrompt: COMMENT_PROMPT })
       if (result.failure !== undefined) {
         // A checker that cannot start fails the same way on every edit, so stop re-running it.
         inert = true
