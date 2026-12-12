@@ -39,12 +39,34 @@ export function resolveChain(chain: readonly FallbackRung[], available: readonly
 const AGY_PROVIDER = "agy"
 const AGY_MODEL_PREFIX = `${AGY_PROVIDER}/`
 
+// deep-low and unspecified-low became omo/standard, deep-high and unspecified-high omo/deep; a `models` entry written
+// for an old lane still applies to the lane that replaced it, unless the new id has its own entry.
+const RENAMED_LANES: Readonly<Record<string, string>> = {
+  "omo/deep-low": "omo/standard",
+  "omo/unspecified-low": "omo/standard",
+  "omo/deep-high": "omo/deep",
+  "omo/unspecified-high": "omo/deep",
+}
+
+function withRenamedLanes(models: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  const current = Object.entries(models).filter(([agentId]) => RENAMED_LANES[agentId] === undefined)
+  const renamed = Object.entries(models).flatMap(([agentId, value]): [string, unknown][] => {
+    const lane = RENAMED_LANES[agentId]
+    return lane === undefined || Object.hasOwn(models, lane) ? [] : [[lane, value]]
+  })
+  return Object.fromEntries([...renamed, ...current])
+}
+
+function modelsOption(options: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  return isRecord(options.models) ? withRenamedLanes(options.models) : {}
+}
+
 function readModelOverrides(options: Readonly<Record<string, unknown>>): Map<string, ModelChoice> {
   const raw = options.models
   if (raw === undefined) return new Map()
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) throw new Error("plugin option `models` must map agent ids to provider/model[#variant]")
   return new Map(
-    Object.entries(raw).flatMap(([agentId, value]): [string, ModelChoice][] => {
+    Object.entries(modelsOption(options)).flatMap(([agentId, value]): [string, ModelChoice][] => {
       if (typeof value !== "string") throw new Error(`plugin option models.${agentId} must be a string`)
       return value.startsWith(AGY_MODEL_PREFIX) ? [] : [[agentId, parseModelChoice(value)]]
     }),
@@ -54,7 +76,7 @@ function readModelOverrides(options: Readonly<Record<string, unknown>>): Map<str
 // An agent runs on agy when its `models` value is `agy/<id>`, or, without a `models` value, when an agy rung leads its
 // chain. `resolveChain` never matches an agy rung, so a later one is inert.
 export function readAgyRoutes(options: Readonly<Record<string, unknown>>): Map<string, string> {
-  const raw = isRecord(options.models) ? options.models : {}
+  const raw = modelsOption(options)
   const routes = new Map<string, string>()
   for (const [agentId, chain] of Object.entries(AGENT_CHAINS)) {
     const lead = chain[0]
@@ -66,7 +88,7 @@ export function readAgyRoutes(options: Readonly<Record<string, unknown>>): Map<s
 
 /** Only the routes the user wrote as `agy/<id>` in `models`, without the chains' leading agy rungs. */
 export function readConfiguredAgyRoutes(options: Readonly<Record<string, unknown>>): Map<string, string> {
-  const raw = isRecord(options.models) ? options.models : {}
+  const raw = modelsOption(options)
   return new Map(
     Object.entries(raw).flatMap(([agentId, value]): [string, string][] =>
       typeof value === "string" && value.startsWith(AGY_MODEL_PREFIX) ? [[agentId, value.slice(AGY_MODEL_PREFIX.length)]] : [],
@@ -75,7 +97,8 @@ export function readConfiguredAgyRoutes(options: Readonly<Record<string, unknown
 }
 
 export function categoryAppendFor(agentId: string, modelId: string): string | undefined {
-  return CATEGORY_AGENT_IDS.has(agentId) ? categoryPromptAppend(agentId.slice(CATEGORY_AGENT_PREFIX.length), modelId) : undefined
+  const append = CATEGORY_AGENT_IDS.has(agentId) ? categoryPromptAppend(agentId.slice(CATEGORY_AGENT_PREFIX.length), modelId) : undefined
+  return append === "" ? undefined : append
 }
 
 export function workerInstructions(agentId: string, modelId: string): string {

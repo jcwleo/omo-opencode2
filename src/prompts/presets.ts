@@ -1,4 +1,4 @@
-import { lightweightPrompt, type PromptRole } from "./lightweight.ts"
+import { lightweightPrompt } from "./lightweight.ts"
 import { buildPreset, resolvePresetName } from "./model-variants.generated.js"
 
 export type ToolDescriptions = Readonly<Record<string, { readonly description: string }>>
@@ -85,6 +85,47 @@ export const PRESET_REWRITES: readonly PresetRewrite[] = [
   { pattern: /\*\*ASYNCHRONOUS IS THE DEFAULT FORM OF EVERY CALL THAT OFFERS ONE: BASH SESSIONS[^\n]*/g, with: ASYNC_PARAGRAPH },
 ]
 
+export type RenderOptions = { readonly delegated?: boolean; readonly editDiagnostics?: boolean }
+type TextRewrite = { readonly pattern: RegExp; readonly with: string }
+
+const EDIT_DIAGNOSTICS_NOTE = "reuse usable LSP results from file edits; run diagnostics separately for uncovered changes or inconclusive checks"
+const EDIT_DIAGNOSTICS_REWRITES: readonly TextRewrite[] = [
+  { pattern: /diagnostics on every changed file always;/g, with: `diagnostics on every changed file always (${EDIT_DIAGNOSTICS_NOTE});` },
+  { pattern: /diagnostics on the files you touched,/g, with: `diagnostics on the files you touched (${EDIT_DIAGNOSTICS_NOTE}),` },
+]
+
+// A subagent lane answers to the agent that delegated it and cannot ask, so the rituals written for a person go.
+const DELEGATED_REWRITES: readonly TextRewrite[] = [
+  {
+    pattern: /Open every turn with one short routing line:\n\nI read this as [^\n]*\n\nOnly the user's explicit request commits you to implementation\. The stop condition is an observable end state and it is binding:/g,
+    with: "The assignment you were given is the request that commits you to implementation. Before acting, settle the observable end state that completes it; it is binding:",
+  },
+  {
+    pattern: /Open every turn with one short routing line:\n\nI read this as [^\n]*\n\n[^\n;]*; only the user's explicit request commits you to implementation\./g,
+    with: "The assignment you were given is the request that commits you to implementation.",
+  },
+  {
+    pattern: /- Judgment asks \(what do you think, review\) and open-ended changes \(refactor, improve, clean up\): assess and propose, then wait for confirmation\./g,
+    with: "- Judgment asks (what do you think, review): assess and report.\n- Open-ended changes (refactor, improve, clean up): make the change the assignment describes; nobody can confirm a proposal mid-run, so record the choices you made.",
+  },
+  { pattern: /\n\n## Handoff\n\n[\s\S]*?(?=\n\n## )/g, with: "" },
+  { pattern: /open with the Handoff block if the turn changed something; its For you slot answers/g, with: "your final message answers" },
+  { pattern: /The final message of a change opens with the Handoff block; its For you slot gives/g, with: "The final message gives" },
+  { pattern: /The final message of a change opens with the Handoff block; its For you slot is for/g, with: "The final message is for" },
+  { pattern: / Write every reply in the user's language \([^)]*\)[^.]*\./g, with: "" },
+  { pattern: /Tell the user what you understood in one or two sentences, then start working:\n\nI read this as [^\n]*\n\nSay it once per request:[^\n]*\n\n/g, with: "" },
+  { pattern: /Report as things happen:[^\n]*\n\n/g, with: "" },
+]
+
+function delegatedNote(tools: ToolNames): string {
+  const lines = [
+    'Your assignment comes from the agent that delegated it: read "the user" in these instructions as that agent, and its assignment as the request.',
+    ...(tools.has("question") ? [] : ["You cannot ask questions: decide what the assignment leaves open from the code and context, record each assumption, and stop early only for a blocker you cannot route around."]),
+    "The delegating agent reads only your final message and has not seen your tool calls: lead with the outcome, then what changed and where, the checks you ran with their results, the assumptions you made, and anything left unverified.",
+  ]
+  return `\n\n## Delegated run\n\n${lines.join(" ")}`
+}
+
 export const LEFTOVER_PATTERN = /ask_user_question|waitForAnswer|tool\.monitor|bash sessions|eval cell that starts|`[^`\n]* --print|call `todo`/i
 
 function snippetFor(name: string, description: string): string {
@@ -106,7 +147,7 @@ function appNameFor(preset: string): string {
   return "omo"
 }
 
-export function renderPreset(name: string, tools: ToolDescriptions, hits?: Map<PresetRewrite, number>): string {
+export function renderPreset(name: string, tools: ToolDescriptions, hits?: Map<PresetRewrite, number>, options: RenderOptions = {}): string {
   const names = Object.keys(tools).sort()
   const available = new Set(names)
   const preset = buildPreset(name, {
@@ -128,23 +169,25 @@ export function renderPreset(name: string, tools: ToolDescriptions, hits?: Map<P
     hits?.set(rewrite, (hits.get(rewrite) ?? 0) + (text.match(rewrite.pattern)?.length ?? 0))
     text = text.replace(rewrite.pattern, () => replacement)
   }
-  return text.trimEnd() + openCodeNote(available)
+  const conditional = [...(options.editDiagnostics === true ? EDIT_DIAGNOSTICS_REWRITES : []), ...(options.delegated === true ? DELEGATED_REWRITES : [])]
+  for (const rewrite of conditional) text = text.replace(rewrite.pattern, () => rewrite.with)
+  return text.trimEnd() + openCodeNote(available) + (options.delegated === true ? delegatedNote(available) : "")
 }
 
 const rendered = new Map<string, string>()
 
-export function presetPromptFor(providerID: string, modelID: string, tools: ToolDescriptions, role: PromptRole | "legacy" = "primary"): string | undefined {
+export function presetPromptFor(providerID: string, modelID: string, tools: ToolDescriptions, options: RenderOptions & { readonly lightweight?: boolean } = {}): string | undefined {
   const name = resolvePresetName({ providerID, modelID })
-  if (role === "worker") return lightweightPrompt(appNameFor(name ?? ""), role, new Set(Object.keys(tools)))
+  if (options.lightweight !== false && options.delegated) return lightweightPrompt(appNameFor(name ?? ""), "worker", new Set(Object.keys(tools)))
   if (name === undefined) return undefined
   const astra63 = name === "gpt-6-astra" && /(?:^|[/@:._-])gpt[._-]?6[._-]?3[._-]astra(?:$|[/@:._-])/i.test(modelID)
-  if (role !== "legacy" && (astra63 || name === "claude-opus-5-5")) {
-    return lightweightPrompt(appNameFor(name), role, new Set(Object.keys(tools)))
+  if (options.lightweight !== false && (astra63 || name === "claude-opus-5-5")) {
+    return lightweightPrompt(appNameFor(name), "primary", new Set(Object.keys(tools)))
   }
-  const key = JSON.stringify([name, Object.keys(tools).sort().map((tool) => [tool, snippetFor(tool, tools[tool]?.description ?? "")])])
+  const key = JSON.stringify([name, options.delegated === true, options.editDiagnostics === true, Object.keys(tools).sort().map((tool) => [tool, snippetFor(tool, tools[tool]?.description ?? "")])])
   const cached = rendered.get(key)
   if (cached !== undefined) return cached
-  const prompt = renderPreset(name, tools)
+  const prompt = renderPreset(name, tools, undefined, options)
   rendered.set(key, prompt)
   return prompt
 }

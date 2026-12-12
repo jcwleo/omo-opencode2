@@ -26,7 +26,7 @@ OpenCode 2 서버 플러그인(`@opencode/plugin`)만 다루며, V1(`@opencode-a
 | ulw-execute 이어가기 | `src/hooks/ulw-execute-continuation.ts` | 새 계획 등록 또는 명시적인 실행·재개 요청 뒤 이 세션(`opencode2:<id>`)의 활성 계획을 이어감. 이름을 지정하면 활성 작업과 유일하게 일치할 때만 이어감. 상태 질문·중지·다른 요청으로 기존 계획을 자동 재개하지 않음. 계획 경로·다음 작업·집계가 같으면 반복하지 않고 연속 8회로 제한. `[~]`는 차단이며 `paused`는 자동 재개하지 않음 |
 | omo 메모리 (Senpi와 같은 저장소) | `src/memory/` | 신원은 omo 규칙 그대로(`~/.omo/memory/agents/<id>/repo`, `OMO_MEMORY_HOME`, omo.json의 `memory.agent`/`auto_identity`). 세션 첫 턴의 HEAD로 고정한 `<memory>` 블록을 `session.hook("context")`에서 system에 추가하고 압축 뒤에만 다시 고정. `memory` 툴(7개 명령)은 `ctx.tool.transform`으로 등록하고 쓰기 잠금·git 커밋·`Omo-Session: opencode2:<id>` 트레일러·동의 확인을 Senpi와 같게 처리. 고정 뒤 바뀐 파일과 저장 넛지(`memory.nudge`, 기본 10턴)는 그 턴의 사용자 메시지 뒤에 `<memory_notice>`로 붙이고 이후 요청에서도 그 메시지에 남김. 저장소 `skills/`는 스킬로 등록 |
 | 백그라운드 메모리 정리: reflection·dream (기본 켜짐) | `src/memory/curation.ts`, `src/memory/personas/` | 숨긴 primary 에이전트 `omo-memory-reflection`·`omo-memory-dream`을 `editor.update`로 만들고, `ctx.session.create({ parentID, agent, model })`로 그 세션 아래 자식 세션을 띄워 `ctx.session.prompt`·`wait`로 돌림. reflection은 최상위 세션이 지난 reflection 뒤 `memory.reflection.trigger.step_count`(기본 25) 요청을 넘기고 실행을 마쳤을 때, 그리고 압축 직전(`on_compaction`)에 대화 요약본을 받음. dream은 마지막 실행이 끝나고 `memory.dream.idle_minutes`(기본 30) 동안 새 실행이 없고, 지난 dream에서 `min_hours_between`(기본 24) 시간이 지났고, 그 뒤 메모리 HEAD가 바뀌었을 때 파일 목록·system 토큰 추정·커밋 목록을 받음. 모델은 `omo/<memory.reflection.category>`(기본 quick)의 모델, 없으면 부모 세션 모델 |
-| 카테고리 프롬프트 (모델별 분기 포함) | `src/agents/` | `omo/<카테고리>` 요청에만 `session.hook("context")`로 `<Category_Context>` 추가 |
+| 카테고리 프롬프트 | `src/agents/` | `omo/<카테고리>` 요청에만 `session.hook("context")`로 `<Category_Context>` 추가(agy는 Antigravity system prompt에 덧붙임). 역할별 목표와 검증 기준을 주고, quick에는 구체적인 실행 단계와 중단 조건을 제공 |
 
 턴마다 붙이는 문구(포인터, ultrawork 알림, `<memory_notice>`)는 그 턴을 연 사용자 메시지에 붙이고, 이후에도 같은 자리에 다시 붙여 프롬프트 캐시를 유지합니다. 툴을 쓰는 동안 OpenCode가 넣는 `Instructions from:` 메시지로 옮겨 가지 않습니다. ultrawork는 세션별로 메시지 ID와 호출·알림·해제 종류를 플러그인 저장소에 기록하므로 재시작해도 복원됩니다. 압축하면 해당 기록을 지웁니다. 일반 스킬 포인터와 메모리 알림 위치는 서버 메모리에만 남습니다.
 
@@ -188,7 +188,7 @@ OpenCode 2의 플러그인 CLI로 GitHub에서 바로 설치합니다. clone이�
 
 `standard`가 조사 중에 설계 판단이 필요하다고 확인하면 편집 전에 `ESCALATE: deep`으로 시작하는 보고를 돌려줍니다. 이때 부모가 원래 목표와 조사 결과를 `omo/deep`에 넘깁니다. 처음부터 복잡한 판단이 필요하면 바로 `deep`에 맡깁니다.
 
-이전 ID를 `models`나 OpenCode `agents` 설정에 썼다면 `omo/deep-low`·`omo/unspecified-low`는 `omo/standard`로, `omo/deep-high`·`omo/unspecified-high`는 `omo/deep`으로 합쳐 주세요. 이전 ID는 별도 에이전트로 등록하지 않습니다.
+플러그인 옵션 `models`의 이전 키 `omo/deep-low`·`omo/unspecified-low`는 `omo/standard`로, `omo/deep-high`·`omo/unspecified-high`는 `omo/deep`으로 적용합니다. 새 키가 함께 있으면 새 키가 우선합니다. 이전 ID는 별도 에이전트로 등록하지 않으므로 OpenCode `agents` 설정은 새 ID로 옮겨 주세요.
 
 ### 모델 선택
 
@@ -236,7 +236,12 @@ bun run test:e2e:stub   # 같은 live 테스트를 테스트 프로세스 안의
 OMO_E2E_MODEL=opencode/deepseek-v4.1-flash-free bun test tests/e2e/live.test.ts   # 다른 모델로
 OMO_E2E_MODEL='openai/gpt-6.2-sol#high' bun test tests/e2e                          # 실제 OpenCode에 연결한 provider로
 OMO_E2E_KEEP=1 bun run test:e2e:stub                                                # 샌드박스(서버 로그, probe.jsonl) 남기기
+bun run eval:static -- --base <커밋> [--out <파일.json>]                              # 프롬프트 크기를 그 커밋과 비교
 ```
+
+`eval:static`은 대역 모델로 메인과 카테고리 8개의 실제 요청을 기록해 시스템 프롬프트, 도구 정의, 훅의 추가 문구를 글자 수/4로 추정합니다. `--base`는 지정한 커밋과 비교합니다. 모델의 응답 품질을 평가하지는 않습니다.
+
+`bun run eval:live -- [--model anthropic/claude-opus-5-5] [--base <커밋>] [--reps 3] [--tasks t1-explain,...] [--out <파일.json>]`은 설명, 버그 수정, 확인이 필요한 정리, 이름 변경, 환경 변수 조사, `omo/standard` 리팩터링 과제로 통과율과 토큰·비용·도구 호출·서브에이전트 수·시간을 비교합니다. 실행 오류는 평균에서 제외하고 따로 셉니다. 실제 자격 증명과 과금이 적용되며, `--model stub/<id>`는 대역으로 실행 경로만 확인합니다.
 
 - 각 테스트 파일은 임시 폴더에 HOME·XDG·`OMO_MEMORY_HOME`을 따로 두고 `opencode serve`를 띄웁니다. 픽스처 프로젝트에는 AGENTS.md(루트·하위), `.omo/omo.jsonc`, TypeScript가 들어 있습니다. 마지막 테스트가 픽스처 세션과 자식 세션 ID, 프로젝트 경로, 메모리 저장소를 기준으로 실제 환경에 유출된 기록이 없는지 확인합니다.
 - 검증은 모델의 답이 아니라 `tests/e2e/probe` 플러그인이 `session.hook("http.request")`로 기록한 실제 요청(system, 툴 결과, 사용자 메시지)과 저장소·파일 상태로 합니다. 모델에 의존하는 테스트는 "이 툴을 이 JSON 입력으로 정확히 한 번 호출하라"고 지시하고, 모델이 따르지 않으면 실제로 본 툴 호출 목록과 함께 실패합니다.

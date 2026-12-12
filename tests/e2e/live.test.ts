@@ -35,7 +35,7 @@ function distinctiveLine(body: string, absentFrom = ""): string {
 }
 
 function presetHead(role: "primary" | "worker" = "primary"): string {
-  const preset = presetPromptFor(PROVIDER, MODEL_ID, {}, role)
+  const preset = presetPromptFor(PROVIDER, MODEL_ID, {}, { delegated: role === "worker", editDiagnostics: true })
   if (preset === undefined) throw new Error(`no Senpi preset matches ${MODEL_REF}`)
   return preset.slice(0, 120)
 }
@@ -75,7 +75,7 @@ const S1 = newSessionID()
 beforeAll(async () => {
   stub = USE_STUB ? startStubProvider(followInstructions) : undefined
   box = await Sandbox.create({
-    pluginOptions: { models: { "omo/quick": MODEL, "omo/standard": MODEL, "omo/deep": MODEL }, reflection: false, dream: false },
+    pluginOptions: { models: { "omo/quick": MODEL, "omo/deep-low": MODEL, "omo/deep": MODEL, "omo/deep-high": "stub/obsolete" }, reflection: false, dream: false },
     omoConfig: {
       categories: { writing: { model: MODEL } },
       memory: { nudge: { enabled: true, every_user_turns: NUDGE_EVERY } },
@@ -120,7 +120,7 @@ describe("plugin surface", () => {
     expect(Object.keys(statuses).sort()).toEqual(["ast_grep", "context7", "grep_app", "lsp"])
   })
 
-  test("routes omo agents through the models option and ignores omo.jsonc models", async () => {
+  test("routes omo agents through the models option, old lane keys included, and ignores omo.jsonc models", async () => {
     const agentFiles = readdirSync(join(PLUGIN_ROOT, "agents/omo")).filter((file) => file.endsWith(".md"))
     const listed = await box.api<{ data: { id: string; model?: { providerID: string; id: string; variant?: string } }[] }>("agent.list")
     const omo = listed.data.filter((agent) => agent.id.startsWith("omo/"))
@@ -165,6 +165,7 @@ describe(`sisyphus agent on ${MODEL}`, () => {
     const body = box.lastRequest(S1)
     const system = systemText(body)
     expect(system.startsWith(presetHead())).toBe(true)
+    expect(system).not.toContain("## Delegated run")
     const block = memoryBlock(body)
     expect(block.startsWith(`<!-- senpi-memory:${box.memoryIdentity().id}:begin -->`)).toBe(true)
     expect(block).toContain(`- MEMORY_DIR: ${identityRepo}`)
@@ -239,11 +240,12 @@ describe(`omo subagents on ${MODEL}`, () => {
     await box.run(session, "Reply with exactly the word pong.", { agent: `omo/${category}` })
     expect(box.requestModels(session).every((model) => model === MODEL_REF)).toBe(true)
     const append = categoryPromptAppend(category, MODEL_ID)
-    expect(append).toBeDefined()
+    expect(append).toBeTruthy()
     const system = systemText(box.lastRequest(session))
     expect(system).toContain(append ?? "")
     if (category === "standard") expect(system.match(/ESCALATE: ([\w-]+)/)?.[1]).toBe("deep")
     expect(system.startsWith(presetHead("worker"))).toBe(true)
+    expect(system).not.toContain("## Handoff")
     expect(toolNames(box.lastRequest(session))).toContain("skill")
   })
 })

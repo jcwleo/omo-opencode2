@@ -40,7 +40,7 @@ export default Plugin.define({
     const commands = await registerSkillCommands(ctx, publicSkills)
     const agents = await loadAgentDefinitions()
     const stops = [await registerAgentRouting(ctx, agents, { removeBuiltinSubagents: enabled("removeBuiltinSubagents"), sisyphus: enabled("sisyphus") })]
-    if (enabled("mainPrompt")) await registerMainPrompt(ctx)
+    if (enabled("mainPrompt")) await registerMainPrompt(ctx, { editDiagnostics: enabled("lspDiagnostics") })
     await registerWebResearch(ctx)
     const mcps = enabled("mcp") ? await registerBuiltinMcps(ctx) : []
     if (enabled("commentChecker")) await registerCommentChecker(ctx)
