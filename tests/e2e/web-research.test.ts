@@ -25,6 +25,7 @@ beforeAll(async () => {
     providers,
     agents: {
       "omo/plan-reviewer": { permissions: [{ action: "exa_*", resource: "*", effect: "deny" }] },
+      "omo/plan-consultant": { permissions: [{ action: "webfetch", resource: "*", effect: "deny" }] },
     },
   }))
   await connected.start([MODEL])
@@ -50,6 +51,14 @@ test.each(["sisyphus", "omo/quick", "omo/librarian"])("delivers the shared polic
   expect(systemText(body).split(WEB_RESEARCH_INSTRUCTIONS).length - 1).toBe(1)
   expect(toolNames(body)).toContain("webfetch")
   expect(toolNames(body).some((name) => name.startsWith("exa_"))).toBe(false)
+})
+
+test("a reviewer without web tools receives no web policy", async () => {
+  const session = newSessionID()
+  await unavailable.run(session, "Reply with pong.", { model: MODEL, agent: "omo/gate-reviewer" })
+  const body = unavailable.lastRequest(session)
+  expect(toolNames(body)).not.toContain("webfetch")
+  expect(systemText(body)).not.toContain(WEB_RESEARCH_INSTRUCTIONS)
 })
 
 test("librarian can discover and call Exa search and fetch through Code Mode", async () => {
@@ -84,6 +93,9 @@ test.each(["omo/explore", "omo/plan-consultant"])("%s can fetch with Exa without
   expect(result).not.toContain("web_search_exa")
   expect(result).not.toContain("delete_document")
   expect(result).not.toContain("tools.other")
+  const body = connected.lastRequest(session)
+  if (agent === "omo/plan-consultant") expect(toolNames(body)).not.toContain("webfetch")
+  expect(systemText(body)).toContain(WEB_RESEARCH_INSTRUCTIONS)
 })
 
 test("user denial of Exa overrides the plugin permissions and leaves direct fetch available", async () => {
