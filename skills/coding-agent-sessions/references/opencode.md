@@ -2,29 +2,45 @@
 
 ## Fast path
 
-Prefer the OpenCode CLI index before touching session files:
+Use the finder for scoped metadata lookup. It opens the SQLite index read-only
+and does not read message bodies from it:
 
 ```bash
-opencode db path
-sqlite3 "$(opencode db path)" 'select id, title, directory, time_updated from session order by time_updated desc limit 2000'
-opencode session list --format json --max-count 100
+python3 scripts/find-agent-sessions.py list --platform opencode --cwd /path/to/project
+python3 scripts/find-agent-sessions.py read <full-session-id> --platform opencode --cwd /path/to/project
 ```
 
-Use direct SQLite via `opencode db path` for ordinary `list` and title/session-ID/cwd searches. It queries OpenCode's own indexed session database and avoids expensive scans across `messages/` and `parts/`. Use `opencode session list --format json` as the next fallback when direct DB access is unavailable.
+OpenCode 2 reports its database path through `opencode debug paths db`; `opencode db path`
+is a legacy fallback only. To check the schema without reading session records:
 
-Only fall back to file joins when `opencode` is not installed, the command fails, or the user passes an explicit `--root` for a nonstandard store.
+```bash
+db="$(opencode debug paths db)"
+sqlite3 -readonly "$db" 'PRAGMA table_info(session_v2);'
+```
+
+Without a path from the CLI, the finder probes known data roots, including
+`$XDG_DATA_HOME/opencode/opencode.db` and `~/.local/share/opencode/opencode.db`.
+Use `--root` with a database file or a data directory containing `opencode.db`
+for a nonstandard store. The finder reads `session_v2` first and supports older
+databases with `session`. For V2, `directory` supplies cwd, the `cost` and
+`tokens_*` columns supply usage, and the JSON `model` uses `providerID` and `id`.
+
+SQLite, CLI, and legacy session-index titles are discoverable as `title`, not as user
+prompts. A read resolved from this index can return a session locator and child metadata
+without message bodies; inspect the selected session's actual transcript for message claims.
+
+When the SQLite index yields no sessions, the default lookup can fall back to
+the legacy `opencode session list --format json --max-count 100` and then to
+file stores. An explicit `--root` probes the supplied database files or directories,
+then uses the legacy file fallback if needed.
 
 ## Subagent (child) sessions
 
-Child sessions spawned by the task tool / subagents are ordinary rows in the `session` table:
+Child sessions are ordinary rows in `session_v2` (or `session` for older databases):
 
-- `session.parent_id` — parent session ID (`NULL` for main sessions). Tens of thousands of child rows are normal.
-- `session.agent` — subagent name (`explore`, `plan`, `librarian`, `Sisyphus-Junior`, ...).
-- Child titles often end with the convention `"... (@<agent> subagent)"`.
-
-```bash
-sqlite3 "$(opencode db path)" "select id, agent, title from session where parent_id='<parent-id>' order by time_created"
-```
+- `parent_id` links to the parent session (`NULL` for main sessions).
+- `agent` is the recorded agent name, when present.
+- `title` is index metadata, not the delegated prompt.
 
 In the file store, the same linkage is the `parentID` field of `storage/session/<project-hash>/ses_*.json` info files. The finder surfaces children with `parent_id` + `agent` set; `get <parent-id>` lists them under `subagents`.
 

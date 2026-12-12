@@ -92,12 +92,26 @@ def nick_role(nickname: str | None, role: str | None) -> str | None:
 
 
 def user_text(data: JsonMap, message: JsonMap) -> str:
-    if data.get("type") == "user":
-        value = content_text(data.get("content"))
-        if value:
-            return value
-    if message.get("role") == "user":
-        return content_text(message.get("content"))
+    event_type = data.get("type")
+    if event_type in ("summary", "compaction", "compacted", "custom", "session", "session_meta"):
+        return ""
+    if any(
+        record.get(flag) is True
+        for record in (data, message)
+        for flag in ("synthetic", "summary", "isCompactSummary", "isMeta")
+    ):
+        return ""
+    if event_type == "user" or message.get("role") == "user":
+        value = data.get("content") if event_type == "user" else None
+        content = value if value is not None else message.get("content")
+        if isinstance(content, list):
+            content = [
+                part for part in content
+                if isinstance(part, dict)
+                and part.get("type") in (None, "text", "input_text")
+                and part.get("synthetic") is not True
+            ]
+        return content_text(content)
     return ""
 
 

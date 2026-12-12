@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shlex
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
@@ -24,7 +25,7 @@ def main() -> int:
         return 0
     if command == "get":
         _require(rest, "read requires at least one session id")
-        _emit(_get_payload(sessions, rest))
+        _emit(_get_payload(sessions, rest, opts))
         return 0
     raise SystemExit(f"unknown command: {command}")
 
@@ -156,14 +157,38 @@ def _search_payload(filtered: list[Session], all_sessions: list[Session], querie
     return {"count": len(results), "queries": per_query, "results": results}
 
 
-def _get_payload(sessions: list[Session], ids: list[str]) -> JsonMap:
+def _get_payload(sessions: list[Session], ids: list[str], opts: Options) -> JsonMap:
     counts = _child_counts(sessions)
+    scoped = _filter(sessions, opts)
+    selected: set[tuple[str, str]] = set()
+    ambiguous: list[Json] = []
+    for query in dict.fromkeys(ids):
+        if not query:
+            continue
+        matches = [item for item in scoped if item.id == query]
+        if not matches:
+            matches = [item for item in scoped if item.id.startswith(query)]
+        if len(matches) == 1:
+            selected.add((matches[0].platform, matches[0].id))
+        elif matches:
+            candidates: list[Json] = [
+                {"platform": item.platform, "id": item.id, "path": item.path, "cwd": item.cwd}
+                for item in sorted(matches, key=lambda item: (item.platform, item.id))
+            ]
+            ambiguous.append({"query": query, "candidates": candidates})
     results: list[Json] = []
     for item in sessions:
-        if item.id not in ids and not any(item.id.startswith(prefix) for prefix in ids):
+        if (item.platform, item.id) not in selected:
             continue
         events = _events(item)
-        first_prompt, last_prompt = _prompt_edges(item, events)
+        first_prompt, last_prompt = _prompt_edges(events)
+        prompt_source = None
+        if first_prompt:
+            prompt_source = "transcript"
+        elif item.first_user_message or item.last_user_message:
+            first_prompt = item.first_user_message
+            last_prompt = item.last_user_message or first_prompt
+            prompt_source = "scanner_preview"
         session = _annotate(item, counts)
         session["first_user_message"] = first_prompt[:300]
         session["last_user_message"] = last_prompt[:300]
@@ -175,12 +200,16 @@ def _get_payload(sessions: list[Session], ids: list[str]) -> JsonMap:
             {
                 "session": session,
                 "prompts": {"first_user_message": first_prompt, "last_user_message": last_prompt},
+                "prompt_source": prompt_source,
                 "events": events,
                 "subagents": [_annotate(child, counts) for child in children],
                 "detail_hint": _detail_hint(item),
             }
         )
-    return {"count": len(results), "results": results}
+    payload: JsonMap = {"count": len(results), "results": results}
+    if ambiguous:
+        payload["ambiguous"] = ambiguous
+    return payload
 
 
 def _annotate_search(item: Session, counts: dict[tuple[str, str], int], reasons: list[JsonMap]) -> JsonMap:
@@ -192,23 +221,17 @@ def _annotate_search(item: Session, counts: dict[tuple[str, str], int], reasons:
 
 
 def _detail_hint(item: Session) -> str:
-    return f"python3 scripts/find-agent-sessions.py read {item.id} --platform {item.platform}"
+    return f"python3 scripts/find-agent-sessions.py read {shlex.quote(item.id)} --platform {shlex.quote(item.platform)}"
 
 
 def _events(item: Session) -> list[Json]:
     if item.path.endswith(".jsonl"):
         return list(iter_jsonl(Path(item.path)))
-    events: list[Json] = []
-    if item.first_user_message:
-        events.append({"type": "message", "message": {"role": "user", "content": item.first_user_message}})
-    if item.last_user_message and item.last_user_message != item.first_user_message:
-        events.append({"type": "message", "message": {"role": "user", "content": item.last_user_message}})
-    return events
+    return []
 
 
-def _prompt_edges(item: Session, events: list[Json]) -> tuple[str, str]:
-    first_prompt = item.first_user_message
-    last_prompt = item.last_user_message or item.first_user_message
+def _prompt_edges(events: list[Json]) -> tuple[str, str]:
+    first_prompt = last_prompt = ""
     for event in events:
         if not isinstance(event, dict):
             continue
@@ -242,6 +265,7 @@ def _search_fields(item: Session) -> tuple[tuple[str, str], ...]:
         ("provider", item.provider or ""),
         ("model", item.model or ""),
         ("agent", item.agent or ""),
+        ("title", item.title or ""),
         ("first_user_message", item.first_user_message),
         ("last_user_message", item.last_user_message),
     )

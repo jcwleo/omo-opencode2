@@ -40,9 +40,10 @@ class Session:
     last_user_message: str = ""
     # Every user prompt the scanner already parsed, kept for search only; None when the scanner did not read the whole transcript.
     user_messages: tuple[str, ...] | None = field(default=None, compare=False, repr=False)
+    title: str | None = None
 
     def to_json(self) -> JsonMap:
-        return {
+        data: JsonMap = {
             "platform": self.platform,
             "id": self.id,
             "path": self.path,
@@ -57,3 +58,6 @@ class Session:
             "parent_id": self.parent_id,
             "agent": self.agent,
         }
+        if self.title is not None:
+            data["title"] = self.title
+        return data

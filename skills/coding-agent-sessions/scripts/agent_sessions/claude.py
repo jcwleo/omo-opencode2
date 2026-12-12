@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .jsonio import as_map, iter_jsonl, read_json, text
 from .timeparse import file_time
-from .transcript import content_text, env_path, existing, jsonl_parallel, recent
+from .transcript import env_path, existing, jsonl_parallel, recent, user_text
 from .types import Session
 
 
@@ -45,9 +45,7 @@ def _subagent_session(path: Path) -> Session | None:
     meta = as_map(read_json(path.with_name(path.stem + ".meta.json"))) or {}
     first = next(iter_jsonl(path), None) or {}
     message = as_map(first.get("message")) or {}
-    description = text(meta.get("description")) or ""
-    task = content_text(message.get("content"))
-    prompt = "\n".join(part for part in (description, task) if part)
+    prompt = user_text(first, message)
     created = text(first.get("timestamp")) or file_time(path)
     return Session(
         "claude",
@@ -63,4 +61,5 @@ def _subagent_session(path: Path) -> Session | None:
         parent_sid,
         text(meta.get("agentType")),
         prompt,
+        title=text(meta.get("description")),
     )

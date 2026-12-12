@@ -59,4 +59,4 @@ python3 scripts/find-agent-sessions.py read <session-id>
 pytest scripts/tests
 ```
 
-- Parent: [`packages/shared-skills/AGENTS.md`](../../AGENTS.md).
+- This is maintenance documentation for the session finder, not an agent instruction file.

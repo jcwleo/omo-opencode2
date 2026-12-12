@@ -5,10 +5,10 @@ Codex has two useful surfaces:
 - `$CODEX_HOME/state_*.sqlite` stores thread metadata.
 - `$CODEX_HOME/sessions/**/rollout-*.jsonl` and archived rollout files store event transcripts.
 
-Use the broad finder for Codex discovery:
+Use the finder with `--platform codex` and the workspace when known:
 
 ```bash
-python3 scripts/find-agent-sessions.py list --platform codex --limit 10
+python3 scripts/find-agent-sessions.py list --platform codex --cwd /path/to/project --limit 10
 python3 scripts/find-agent-sessions.py search "deploy" --platform codex
 python3 scripts/find-agent-sessions.py search --query "deploy" --query "token usage" --platform codex --workers 32
 python3 scripts/find-agent-sessions.py get <session-id> --platform codex

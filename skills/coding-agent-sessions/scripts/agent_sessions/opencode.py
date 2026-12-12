@@ -1,52 +1,47 @@
 from __future__ import annotations
 
 import shutil
-import sqlite3
 import subprocess
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import replace
 from pathlib import Path
-from typing import TypeAlias
 
 from .jsonio import as_map, int_value, parse_json_text, read_json, text
+from .opencode_db import db_sessions
 from .timeparse import unix_millis
 from .transcript import env_path, existing
 from .types import JsonMap, Session
 
-MAX_OPENCODE_SESSIONS = 50000
 MAX_OPENCODE_CLI_SESSIONS = 100
 OPENCODE_TIMEOUT_SECONDS = 8
-SESSION_SQL = (
-    "select id, title, directory, time_created, time_updated, cost, tokens_input, tokens_output, "
-    "tokens_reasoning, tokens_cache_read, tokens_cache_write, model, parent_id, agent "
-    "from session where time_archived is null "
-    f"order by time_updated desc limit {MAX_OPENCODE_SESSIONS}"
-)
-LEGACY_SESSION_SQL = (
-    "select id, title, directory, time_created, time_updated, cost, tokens_input, tokens_output, "
-    "tokens_reasoning, tokens_cache_read, tokens_cache_write, model "
-    "from session where time_archived is null "
-    "order by time_updated desc limit 2000"
-)
-SqlValue: TypeAlias = str | int | float | bytes | None
-OpenCodeRow: TypeAlias = tuple[SqlValue, ...]
 
 
 def scan_opencode(extra_roots: tuple[Path, ...], workers: int) -> list[Session]:
-    if not extra_roots:
-        sessions = _db_sessions()
+    data_home = env_path("XDG_DATA_HOME")
+    appdata = env_path("APPDATA")
+    default_roots = [
+        *(path for path in (env_path("OPENCODE_HOME"),) if path is not None),
+        *(path / "opencode" for path in (data_home, appdata) if path is not None),
+        Path.home() / ".local" / "share" / "opencode",
+        Path.home() / ".opencode",
+    ]
+    if extra_roots:
+        sessions = [
+            session for root in existing(list(extra_roots))
+            for session in db_sessions(root if root.is_file() else root / "opencode.db")
+        ]
         if sessions:
             return sessions
+    else:
+        for path in _db_paths(default_roots):
+            sessions = db_sessions(path)
+            if sessions:
+                return sessions
         sessions = _cli_sessions()
         if sessions:
             return sessions
-    appdata = env_path("APPDATA")
-    roots = existing([
-        *(path for path in (env_path("OPENCODE_HOME"),) if path is not None),
-        Path.home() / ".opencode",
-        Path.home() / ".local" / "share" / "opencode",
-        *(path / "opencode" for path in (appdata,) if path is not None),
-        *extra_roots,
-    ])
+    roots = existing([*default_roots, *extra_roots])
     message_dirs = [message_dir for root in roots for message_dir in (root / "messages").glob("ses_*")]
     sessions: list[Session] = []
     if message_dirs:
@@ -56,8 +51,14 @@ def scan_opencode(extra_roots: tuple[Path, ...], workers: int) -> list[Session]:
                 session = future.result()
                 if session is not None:
                     sessions.append(session)
-    sessions.extend(_storage_sessions(roots))
-    return sessions
+    index = {item.id: item for item in _storage_sessions(roots)}
+    for i, session in enumerate(sessions):
+        info = index.pop(session.id, None)
+        if info is not None:
+            sessions[i] = replace(
+                session, cwd=info.cwd or session.cwd, parent_id=info.parent_id, agent=info.agent, title=info.title
+            )
+    return [*sessions, *index.values()]
 
 
 def _storage_sessions(roots: list[Path]) -> list[Session]:
@@ -78,92 +79,24 @@ def _storage_sessions(roots: list[Path]) -> list[Session]:
                     unix_millis(int_value(time_info.get("updated"))),
                     None,
                     None,
-                    text(info.get("title")) or "",
+                    "",
                     {},
                     text(info.get("parentID")),
                     text(info.get("agent")),
+                    title=text(info.get("title")),
                 )
             )
     return sessions
 
 
-def _db_sessions() -> list[Session]:
-    path = _db_path()
-    if path is None:
-        return []
-    conn: sqlite3.Connection | None = None
-    try:
-        conn = sqlite3.connect(str(path), timeout=3)
-        rows: list[OpenCodeRow] = _session_rows(conn)
-    except sqlite3.Error:
-        return []
-    finally:
-        if conn is not None:
-            conn.close()
-    return [_db_session(row) for row in rows]
-
-
-def _session_rows(conn: sqlite3.Connection) -> list[OpenCodeRow]:
-    try:
-        return conn.execute(SESSION_SQL).fetchall()
-    except sqlite3.Error:
-        return conn.execute(LEGACY_SESSION_SQL).fetchall()
-
-
-def _db_path() -> Path | None:
-    data = _opencode_text(["db", "path"])
-    candidates = [Path(data.strip()).expanduser()] if data else []
-    appdata = env_path("APPDATA")
-    candidates.extend([Path.home() / ".local" / "share" / "opencode" / "opencode.db"])
-    candidates.extend(path / "opencode" / "opencode.db" for path in (appdata,) if path is not None)
-    for path in candidates:
-        if str(path) and path.exists():
-            return path
-    return None
-
-
-def _db_session(row: OpenCodeRow) -> Session:
-    session_id = _row_text(row, 0) or ""
-    title = _row_text(row, 1) or ""
-    model = as_map(parse_json_text(_row_text(row, 11) or ""))
-    return Session(
-        "opencode",
-        session_id,
-        f"opencode://{session_id}",
-        _row_text(row, 2),
-        unix_millis(_row_int(row, 3)),
-        unix_millis(_row_int(row, 4)),
-        text(model.get("providerID")) if model is not None else None,
-        text(model.get("id")) if model is not None else None,
-        title,
-        _db_usage(row),
-        _row_text(row, 12),
-        _row_text(row, 13),
-    )
-
-
-def _db_usage(row: OpenCodeRow) -> JsonMap:
-    usage: JsonMap = {}
-    for index, key in ((5, "cost_total"), (6, "input"), (7, "output"), (8, "reasoning"), (9, "cacheRead"), (10, "cacheWrite")):
-        value = _row_number(row, index)
-        if value is not None:
-            usage[key] = value
-    return usage
-
-
-def _row_text(row: OpenCodeRow, index: int) -> str | None:
-    value = row[index] if index < len(row) else None
-    return value if isinstance(value, str) else None
-
-
-def _row_number(row: OpenCodeRow, index: int) -> int | float | None:
-    value = row[index] if index < len(row) else None
-    return value if isinstance(value, int | float) else None
-
-
-def _row_int(row: OpenCodeRow, index: int) -> int | None:
-    value = row[index] if index < len(row) else None
-    return value if isinstance(value, int) else None
+def _db_paths(roots: list[Path]) -> Iterator[Path]:
+    data = _opencode_text(["debug", "paths", "db"]) or _opencode_text(["db", "path"])
+    reported = data.strip() if data else ""
+    if reported == ":memory:":
+        return
+    paths = [Path(reported).expanduser()] if reported else []
+    paths.extend(root / "opencode.db" for root in roots)
+    yield from dict.fromkeys(paths)
 
 
 def _cli_sessions() -> list[Session]:
@@ -175,7 +108,6 @@ def _cli_sessions() -> list[Session]:
 
 def _cli_session(item: JsonMap) -> Session:
     session_id = text(item.get("id")) or ""
-    title = text(item.get("title")) or ""
     usage = _usage(item)
     return Session(
         "opencode",
@@ -186,8 +118,9 @@ def _cli_session(item: JsonMap) -> Session:
         unix_millis(int_value(item.get("updated"))),
         None,
         None,
-        title,
+        "",
         usage,
+        title=text(item.get("title")),
     )
 
 
@@ -270,16 +203,28 @@ def _prompt_edges(root: Path, session_id: str, messages: list[Path]) -> tuple[st
     last_prompt = ""
     for path in messages:
         data = as_map(read_json(path))
-        if data is None or data.get("role") != "user":
+        if data is None or data.get("role") != "user" or data.get("synthetic") is True or data.get("summary") is True:
             continue
         message_id = text(data.get("id"))
-        for part in (root / "parts" / (message_id or "")).glob("*.json"):
+        if not message_id:
+            continue
+        parts: list[str] = []
+        for part in sorted((root / "parts" / message_id).glob("*.json")):
             part_data = as_map(read_json(part))
-            if part_data is not None and part_data.get("sessionID") == session_id:
+            if (
+                part_data is not None
+                and part_data.get("sessionID") == session_id
+                and part_data.get("type") in (None, "text")
+                and part_data.get("synthetic") is not True
+                and part_data.get("ignored") is not True
+            ):
                 value = text(part_data.get("text"))
                 if value:
-                    first_prompt = first_prompt or value
-                    last_prompt = value
+                    parts.append(value)
+        if parts:
+            prompt = "\n".join(parts)
+            first_prompt = first_prompt or prompt
+            last_prompt = prompt
     return first_prompt, last_prompt
 
 

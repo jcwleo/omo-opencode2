@@ -1,4 +1,4 @@
-# Claude Session Stores
+# Claude Code and Claude Desktop Session Stores
 
 Observed Claude formats:
 
