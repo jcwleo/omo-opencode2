@@ -5,7 +5,7 @@ import { ultraworkSkillFor } from "../../src/prompts/index.ts"
 import { presetPromptFor } from "../../src/prompts/presets.ts"
 import { categoryPromptAppend } from "../../src/prompts/model-variants.generated.js"
 import { INTERNAL_SKILL_IDS } from "../../src/skills/ids.ts"
-import { GLM, PLUGIN_ROOT, Sandbox, lastUserText, newSessionID, realSessionCount, systemText, textOf, toolNames, waitFor, type ChatBody, type ProbeRequest, type ToolExchange } from "./harness.ts"
+import { GLM, PLUGIN_ROOT, Sandbox, lastUserText, newSessionID, systemText, textOf, toolNames, waitFor, type ChatBody, type ProbeRequest, type ToolExchange } from "./harness.ts"
 import { STUB_ENV, followInstructions, startStubProvider, stubProviderConfig, type StubProvider } from "./stub-provider.ts"
 
 setDefaultTimeout(240_000)
@@ -23,7 +23,6 @@ const USES_PATCH = /gpt-/.test(MODEL_ID) && !/oss|gpt-4/.test(MODEL_ID)
 const SIGNED_IN_PROVIDER = !USE_STUB && PROVIDER !== "opencode"
 const NUDGE_EVERY = 3
 const SG_BINARY = process.env.OMO_AST_GREP_SG_PATH ?? Bun.which("sg") ?? Bun.which("ast-grep")
-const realSessionsBefore = realSessionCount()
 
 function skillBody(id: string): string {
   return readFileSync(join(PLUGIN_ROOT, "skills", id, "SKILL.md"), "utf8").replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "")
@@ -440,8 +439,8 @@ describe(`ulw-execute continuation on ${MODEL}`, () => {
 })
 
 describe("isolation", () => {
-  test("leaves the real OpenCode database and memory root untouched", () => {
+  test("does not leak fixture sessions or the project into real OpenCode data", () => {
     expect(box.realMemoryLeak()).toBe(false)
-    expect(realSessionCount()).toBe(realSessionsBefore)
+    expect(box.realDatabaseLeaks()).toEqual({ sessions: [], projects: [] })
   })
 })

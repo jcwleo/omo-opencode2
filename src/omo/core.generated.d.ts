@@ -48,7 +48,7 @@ export interface CommentCheckerHookInput {
 export declare const COMMENT_CHECKER_FEEDBACK_HEADER: string
 export declare function resolveSenpiCommentCheckerBinary(): string | null
 export declare function downloadSenpiCommentCheckerBinary(options: { logger: OmoLogger }): Promise<string | null>
-export declare function defaultRunCommentChecker(input: { binaryPath: string; hookInput: CommentCheckerHookInput }): Promise<{
+export declare function defaultRunCommentChecker(input: { binaryPath: string; hookInput: CommentCheckerHookInput; customPrompt?: string }): Promise<{
   readonly hasComments: boolean
   readonly message: string
   readonly failure?: { readonly exitCode: number | null; readonly stderr: string }

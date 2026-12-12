@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite"
 import { existsSync, readFileSync, realpathSync } from "node:fs"
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
 import { homedir, tmpdir } from "node:os"
-import { dirname, join, resolve } from "node:path"
+import { dirname, join, resolve, sep } from "node:path"
 import type { Subprocess } from "bun"
 import { resolveAutoIdentity, resolveSenpiCommentCheckerBinary, runMemoryTool, type MemoryIdentity } from "../../src/omo/core.generated.js"
 import { prepareMemoryEngine } from "../../src/memory/tool.ts"
@@ -107,16 +107,6 @@ export function newSessionID(): string {
   return `ses_${[...crypto.getRandomValues(new Uint8Array(32))].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`
 }
 
-export function realSessionCount(): number {
-  if (!existsSync(REAL_DB)) return 0
-  const db = new Database(REAL_DB, { readonly: true })
-  try {
-    return (db.query("select count(*) as n from session_v2").get() as { n: number }).n
-  } finally {
-    db.close()
-  }
-}
-
 export async function waitFor<T>(what: string, check: () => T | undefined | Promise<T | undefined>, timeoutMs: number): Promise<T> {
   const deadline = Date.now() + timeoutMs
   for (;;) {
@@ -146,6 +136,7 @@ export interface SandboxOptions {
   readonly omoConfig?: Record<string, unknown>
   readonly env?: Record<string, string>
   readonly credentials?: readonly string[]
+  readonly commentChecker?: "fixture"
   /** Extra top-level `opencode.jsonc` fields, such as `permissions` or `agents`. */
   readonly config?: Record<string, unknown>
 }
@@ -155,6 +146,8 @@ export class Sandbox {
   private port = 0
   private extraEnv: Record<string, string> = {}
   private credentials: readonly string[] = []
+  private checker = ""
+  private readonly requestedSessionIDs = new Set<string>()
   private constructor(
     readonly root: string,
     readonly home: string,
@@ -203,11 +196,15 @@ export class Sandbox {
     for (const [path, content] of Object.entries(files)) await writeFile(join(project, path), content)
     // typescript-language-server needs tsserver.js, which TypeScript 7 no longer ships; the fixture gets TypeScript 5.
     await symlink(join(PLUGIN_ROOT, "node_modules/typescript-tsserver"), join(project, "node_modules/typescript"))
+    const checker = options.commentChecker === "fixture" ? null : resolveSenpiCommentCheckerBinary()
+    this.checker = checker ?? join(this.root, "comment-checker.ts")
+    if (checker === null) {
+      await writeFile(this.checker, readFileSync(join(import.meta.dir, "fake-comment-checker/checker.ts")), { mode: 0o700 })
+    }
   }
 
   env(): Record<string, string> {
     const inherited = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined && !entry[0].startsWith("OPENCODE_")))
-    const checker = resolveSenpiCommentCheckerBinary()
     return {
       ...inherited,
       // OpenCode resolves a session's models from the location named by PWD, not from the process cwd.
@@ -220,7 +217,7 @@ export class Sandbox {
       OPENCODE_PASSWORD: PASSWORD,
       OMO_MEMORY_HOME: this.memoryRoot,
       OMO_E2E_PROBE_LOG: this.probeLog,
-      ...(checker === null ? {} : { OMO_COMMENT_CHECKER_BIN: checker }),
+      OMO_COMMENT_CHECKER_BIN: this.checker,
       ...this.extraEnv,
     }
   }
@@ -315,6 +312,7 @@ export class Sandbox {
 
   /** One user turn through the real CLI; words are separate argv items so the stored text is not wrapped in quotes. */
   async run(sessionID: string, text: string, options: { model?: string; agent?: string; directory?: string } = {}): Promise<{ exitCode: number; stdout: string; stderr: string }> {
+    this.requestedSessionIDs.add(sessionID)
     // A fixed title skips OpenCode's title-generation request, which would spend the free models' daily quota.
     const args = ["run", "--server", this.serverUrl, "-s", sessionID, "--title", "omo e2e", "--format", "json", "--auto"]
     if (options.model !== undefined) args.push("-m", options.model)
@@ -405,6 +403,29 @@ export class Sandbox {
 
   realMemoryLeak(): boolean {
     return existsSync(join(REAL_MEMORY_AGENTS, this.memoryIdentity().id))
+  }
+
+  realDatabaseLeaks(): { sessions: string[]; projects: string[] } {
+    const sessionIDs = new Set(this.requestedSessionIDs)
+    for (const entry of this.probe()) {
+      if (entry.sessionID !== undefined) sessionIDs.add(entry.sessionID)
+    }
+    // Read every persisted sandbox session, including children that never made a model request.
+    using fixture = new Database(join(this.root, "xdg/data/opencode/opencode.db"), { readonly: true })
+    for (const { id } of fixture.query<{ id: string }, []>("select id from session_v2").all()) sessionIDs.add(id)
+
+    if (!existsSync(REAL_DB)) return { sessions: [], projects: [] }
+    using real = new Database(REAL_DB, { readonly: true })
+    const projectPrefix = this.project + sep
+    const sessions = real.query<{ id: string }, [string, string, string]>(`
+      with fixture_ids as (select value from json_each(?1))
+      select id from session_v2
+      where id in fixture_ids or parent_id in fixture_ids or directory = ?2 or instr(directory, ?3) = 1
+    `).all(JSON.stringify([...sessionIDs]), this.project, projectPrefix).map(({ id }) => id)
+    const projects = real.query<{ worktree: string }, [string, string]>(`
+      select worktree from project where worktree = ? or instr(worktree, ?) = 1
+    `).all(this.project, projectPrefix).map(({ worktree }) => worktree)
+    return { sessions, projects }
   }
 
   file(path: string): string | undefined {
