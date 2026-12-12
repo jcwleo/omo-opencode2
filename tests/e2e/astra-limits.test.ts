@@ -1,12 +1,25 @@
 import { expect, test } from "bun:test"
 import { Sandbox } from "./harness.ts"
 
-const astraIds = ["gpt-6.2-astra", "gpt-6.2-astra-fast", "gpt-6.2-astra-ultrafast"] as const
+const astra62 = ["gpt-6.2-astra", "gpt-6.2-astra-fast", "gpt-6.2-astra-ultrafast"] as const
+const astra63 = ["gpt-6.3-astra", "gpt-6.3-astra-fast"] as const
 const controlLimit = { context: 120_000, input: 100_000, output: 20_000 }
+const expandedLimit = { context: 728_000, input: 600_000, output: 128_000 }
 
-test.each([true, false])("OpenAI Astra catalog limits with the plugin policy enabled=%s", async (enabled) => {
+test.each([
+  [true, true],
+  [false, true],
+  [true, false],
+  [false, false],
+])("OpenAI Astra catalog limits with 6.2=%s and 6.3=%s", async (enable62, enable63) => {
+  const astraIds = [...astra62, ...astra63]
   const box = await Sandbox.create({
-    pluginOptions: { mcp: false, memory: false, ...(enabled ? {} : { gpt62AstraLimits: false }) },
+    pluginOptions: {
+      mcp: false,
+      memory: false,
+      ...(enable62 ? {} : { gpt62AstraLimits: false }),
+      ...(enable63 ? {} : { gpt63AstraLimits: false }),
+    },
     env: { OPENAI_API_KEY: "unused", STUB_API_KEY: "unused" },
     providers: {
       openai: {
@@ -16,23 +29,24 @@ test.each([true, false])("OpenAI Astra catalog limits with the plugin policy ena
         env: ["STUB_API_KEY"],
         package: "@opencode/ai/providers/openai-compatible",
         settings: { baseURL: "http://127.0.0.1:1/v1" },
-        models: { "gpt-6.2-astra": { limit: controlLimit } },
+        models: Object.fromEntries(astraIds.map((id) => [id, { limit: controlLimit }])),
       },
     },
   })
   try {
-    await box.start(["openai/gpt-6.2-astra", "stub/gpt-6.2-astra"])
+    await box.start(["openai/gpt-6.2-astra", "openai/gpt-6.3-astra", "stub/gpt-6.3-astra"])
     const { data } = await box.api<{ data: { providerID: string; id: string; limit: typeof controlLimit }[] }>("model.list")
     const limits = new Map(data.map((model) => [`${model.providerID}/${model.id}`, model.limit]))
-    for (const id of astraIds) {
-      const limit = limits.get(`openai/${id}`)
-      expect(limit).toBeDefined()
-      const nativeLimit = { context: 728_000, input: 600_000, output: 128_000 }
-      if (enabled) expect(limit).toEqual(nativeLimit)
-      else expect(limit).not.toEqual(nativeLimit)
+    for (const [ids, enabled] of [[astra62, enable62], [astra63, enable63]] as const) {
+      for (const id of ids) {
+        const limit = limits.get(`openai/${id}`)
+        expect(limit).toBeDefined()
+        if (enabled) expect(limit).toEqual(expandedLimit)
+        else expect(limit).not.toEqual(expandedLimit)
+        expect(limits.get(`stub/${id}`)).toEqual(controlLimit)
+      }
     }
     expect(limits.get("openai/gpt-6.2-sol")).toEqual(controlLimit)
-    expect(limits.get("stub/gpt-6.2-astra")).toEqual(controlLimit)
   } finally {
     await box.dispose()
   }
