@@ -6756,7 +6756,12 @@ var OmoConfigLayerSchema = object({
 }).strict();
 
 // ../omo-fork/oh-my-openagent/packages/omo-config-core/src/schema/legacy-category-names.ts
-var LEGACY_CATEGORY_NAME_ALIASES = { deep: "deep-low" };
+var LEGACY_CATEGORY_NAME_ALIASES = {
+  "deep-low": "standard",
+  "unspecified-low": "standard",
+  "deep-high": "deep",
+  "unspecified-high": "deep"
+};
 function canonicalCategoryName(name) {
   return Object.hasOwn(LEGACY_CATEGORY_NAME_ALIASES, name) ? LEGACY_CATEGORY_NAME_ALIASES[name] : name;
 }

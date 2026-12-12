@@ -1,5 +1,4 @@
 export declare function resolvePresetName(input: { providerID: string; modelID: string; name?: string }): string | undefined
-export declare function isGpt6AstraModel(model: string | undefined): boolean
 export declare function categoryPromptAppend(category: string, modelId: string | undefined): string | undefined
 export declare function buildPreset(
   name: string,

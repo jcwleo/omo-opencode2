@@ -123,47 +123,15 @@
             "chatgpt-subscription",
             "openai"
           ],
-          "model": "gpt-6.2-astra",
+          "model": "gpt-6.3-astra",
           "variant": "xhigh"
         },
         {
           "providers": [
-            "chatgpt-subscription",
-            "openai"
-          ],
-          "model": "gpt-6-astra",
-          "variant": "xhigh"
-        },
-        {
-          "providers": [
-            "github-copilot"
-          ],
-          "model": "gpt-6.2-astra",
-          "variant": "high"
-        },
-        {
-          "providers": [
-            "github-copilot"
-          ],
-          "model": "gpt-6-astra",
-          "variant": "high"
-        },
-        {
-          "providers": [
-            "chatgpt-subscription",
-            "openai",
+            "github-copilot",
             "opencode"
           ],
-          "model": "gpt-6.2-astra",
-          "variant": "high"
-        },
-        {
-          "providers": [
-            "chatgpt-subscription",
-            "openai",
-            "opencode"
-          ],
-          "model": "gpt-6-astra",
+          "model": "gpt-6.3-astra",
           "variant": "high"
         },
         {
@@ -239,43 +207,11 @@
         {
           "providers": [
             "openai",
-            "chatgpt-subscription"
-          ],
-          "model": "gpt-6.2-sol",
-          "variant": "medium"
-        },
-        {
-          "providers": [
-            "openai",
-            "chatgpt-subscription"
-          ],
-          "model": "gpt-6.1-sol",
-          "variant": "medium"
-        },
-        {
-          "providers": [
-            "openai",
-            "chatgpt-subscription"
-          ],
-          "model": "gpt-6.1-sol-fast",
-          "variant": "medium"
-        },
-        {
-          "providers": [
-            "openai",
             "chatgpt-subscription",
             "github-copilot",
             "opencode"
           ],
-          "model": "gpt-5.6-sol",
-          "variant": "medium"
-        },
-        {
-          "providers": [
-            "openai",
-            "chatgpt-subscription"
-          ],
-          "model": "gpt-5.6-sol-fast",
+          "model": "gpt-6.3-astra",
           "variant": "medium"
         },
         {
@@ -312,24 +248,6 @@
           ],
           "model": "glm-5.3",
           "variant": "high"
-        },
-        {
-          "providers": [
-            "openai",
-            "chatgpt-subscription"
-          ],
-          "model": "gpt-6.1-sol",
-          "variant": "medium"
-        },
-        {
-          "providers": [
-            "openai",
-            "chatgpt-subscription",
-            "github-copilot",
-            "opencode"
-          ],
-          "model": "gpt-5.6-sol",
-          "variant": "medium"
         },
         {
           "providers": [
@@ -378,17 +296,7 @@
             "github-copilot",
             "opencode"
           ],
-          "model": "gpt-6.2-astra",
-          "variant": "high"
-        },
-        {
-          "providers": [
-            "openai",
-            "chatgpt-subscription",
-            "github-copilot",
-            "opencode"
-          ],
-          "model": "gpt-6-astra",
+          "model": "gpt-6.3-astra",
           "variant": "high"
         },
         {
@@ -458,17 +366,7 @@
             "github-copilot",
             "opencode"
           ],
-          "model": "gpt-6.2-sol",
-          "variant": "max"
-        },
-        {
-          "providers": [
-            "openai",
-            "chatgpt-subscription",
-            "github-copilot",
-            "opencode"
-          ],
-          "model": "gpt-6.1-sol",
+          "model": "gpt-6.3-astra",
           "variant": "max"
         },
         {
@@ -479,26 +377,6 @@
           ],
           "model": "gemini-4-argon",
           "variant": "low"
-        },
-        {
-          "providers": [
-            "anthropic",
-            "anthropic-api",
-            "github-copilot",
-            "opencode"
-          ],
-          "model": "claude-fable-5-2",
-          "variant": "max"
-        },
-        {
-          "providers": [
-            "anthropic",
-            "anthropic-api",
-            "github-copilot",
-            "opencode"
-          ],
-          "model": "claude-opus-5-5",
-          "variant": "max"
         },
         {
           "providers": [
@@ -531,27 +409,7 @@
             "github-copilot",
             "opencode"
           ],
-          "model": "gpt-6.2-astra",
-          "variant": "max"
-        },
-        {
-          "providers": [
-            "openai",
-            "chatgpt-subscription",
-            "github-copilot",
-            "opencode"
-          ],
-          "model": "gpt-6-astra",
-          "variant": "max"
-        },
-        {
-          "providers": [
-            "anthropic",
-            "anthropic-api",
-            "github-copilot",
-            "opencode"
-          ],
-          "model": "claude-fable-5-2",
+          "model": "gpt-6.3-astra",
           "variant": "max"
         },
         {
@@ -585,17 +443,7 @@
             "github-copilot",
             "opencode"
           ],
-          "model": "gpt-6.2-astra",
-          "variant": "max"
-        },
-        {
-          "providers": [
-            "openai",
-            "chatgpt-subscription",
-            "github-copilot",
-            "opencode"
-          ],
-          "model": "gpt-6-astra",
+          "model": "gpt-6.3-astra",
           "variant": "max"
         },
         {
@@ -607,70 +455,22 @@
           ],
           "model": "claude-fable-5-2",
           "variant": "max"
-        },
-        {
-          "providers": [
-            "openai",
-            "chatgpt-subscription"
-          ],
-          "model": "gpt-6-astra",
-          "variant": "max"
-        },
-        {
-          "providers": [
-            "github-copilot"
-          ],
-          "model": "gpt-6-astra",
-          "variant": "max"
-        },
-        {
-          "providers": [
-            "openai",
-            "chatgpt-subscription",
-            "opencode"
-          ],
-          "model": "gpt-6-astra",
-          "variant": "max"
-        },
-        {
-          "providers": [
-            "openai",
-            "chatgpt-subscription"
-          ],
-          "model": "gpt-5.6-sol",
-          "variant": "max"
-        },
-        {
-          "providers": [
-            "github-copilot"
-          ],
-          "model": "gpt-5.6-sol",
-          "variant": "max"
-        },
-        {
-          "providers": [
-            "openai",
-            "chatgpt-subscription",
-            "opencode"
-          ],
-          "model": "gpt-5.6-sol",
-          "variant": "max"
         }
       ]
     },
-    "omo/deep-low": {
+    "omo/standard": {
       "chain": [
         {
           "providers": [
             "openai",
             "chatgpt-subscription"
           ],
-          "model": "gpt-6.2-sol",
+          "model": "gpt-6.3-astra",
           "variant": "medium"
         }
       ]
     },
-    "omo/deep-high": {
+    "omo/deep": {
       "chain": [
         {
           "providers": [
@@ -678,7 +478,7 @@
             "chatgpt-subscription",
             "opencode"
           ],
-          "model": "gpt-6.2-astra",
+          "model": "gpt-6.3-astra",
           "variant": "high"
         }
       ]
@@ -746,181 +546,6 @@
         }
       ]
     },
-    "omo/unspecified-low": {
-      "chain": [
-        {
-          "providers": [
-            "anthropic",
-            "anthropic-api",
-            "github-copilot",
-            "opencode"
-          ],
-          "model": "claude-opus-5-5",
-          "variant": "high"
-        },
-        {
-          "providers": [
-            "openai",
-            "chatgpt-subscription",
-            "github-copilot",
-            "opencode"
-          ],
-          "model": "gpt-6.2-sol",
-          "variant": "high"
-        },
-        {
-          "providers": [
-            "openai",
-            "chatgpt-subscription",
-            "github-copilot",
-            "opencode"
-          ],
-          "model": "gpt-6.1-sol",
-          "variant": "high"
-        },
-        {
-          "providers": [
-            "anthropic",
-            "anthropic-api",
-            "github-copilot",
-            "opencode"
-          ],
-          "model": "claude-sonnet-5-5",
-          "variant": "medium"
-        },
-        {
-          "providers": [
-            "xiaomi",
-            "opencode-go"
-          ],
-          "model": "mimo-v2.6-pro",
-          "variant": "max"
-        },
-        {
-          "providers": [
-            "xai",
-            "github-copilot",
-            "opencode-go"
-          ],
-          "model": "grok-4.7",
-          "variant": "xhigh"
-        },
-        {
-          "providers": [
-            "zai-coding-plan",
-            "opencode-go"
-          ],
-          "model": "glm-5.3",
-          "variant": "high"
-        },
-        {
-          "providers": [
-            "openai",
-            "chatgpt-subscription"
-          ],
-          "model": "gpt-6.1-sol",
-          "variant": "medium"
-        },
-        {
-          "providers": [
-            "openai",
-            "chatgpt-subscription",
-            "github-copilot",
-            "opencode"
-          ],
-          "model": "gpt-5.6-sol",
-          "variant": "medium"
-        },
-        {
-          "providers": [
-            "anthropic",
-            "anthropic-api",
-            "github-copilot",
-            "opencode"
-          ],
-          "model": "claude-sonnet-5",
-          "variant": "low"
-        },
-        {
-          "providers": [
-            "qwen-token-plan",
-            "alibaba-token-plan",
-            "qwen-token-plan-cn",
-            "alibaba-token-plan-cn"
-          ],
-          "model": "qwen3.8-max-preview",
-          "variant": "max"
-        },
-        {
-          "providers": [
-            "deepseek",
-            "opencode-go"
-          ],
-          "model": "deepseek-v4-pro",
-          "variant": "max"
-        },
-        {
-          "providers": [
-            "xiaomi",
-            "opencode-go"
-          ],
-          "model": "mimo-v2.5-pro",
-          "variant": "max"
-        }
-      ]
-    },
-    "omo/unspecified-high": {
-      "chain": [
-        {
-          "providers": [
-            "openai",
-            "chatgpt-subscription",
-            "github-copilot",
-            "opencode"
-          ],
-          "model": "gpt-6.2-astra",
-          "variant": "high"
-        },
-        {
-          "providers": [
-            "anthropic",
-            "anthropic-api",
-            "github-copilot",
-            "opencode"
-          ],
-          "model": "claude-opus-5-5",
-          "variant": "xhigh"
-        },
-        {
-          "providers": [
-            "anthropic",
-            "anthropic-api",
-            "github-copilot",
-            "opencode"
-          ],
-          "model": "claude-opus-5-5",
-          "variant": "medium"
-        },
-        {
-          "providers": [
-            "zai-coding-plan",
-            "opencode-go"
-          ],
-          "model": "glm-5.3",
-          "variant": "max"
-        },
-        {
-          "providers": [
-            "kimi-for-coding",
-            "moonshotai",
-            "opencode-go",
-            "opencode"
-          ],
-          "model": "kimi-k3",
-          "variant": "max"
-        }
-      ]
-    },
     "omo/architect": {
       "chain": [
         {
@@ -950,26 +575,12 @@
             "github-copilot",
             "opencode"
           ],
-          "model": "gpt-6.2-astra",
+          "model": "gpt-6.3-astra",
           "variant": "max"
         },
         {
           "providers": [
-            "openai",
-            "chatgpt-subscription",
-            "github-copilot",
-            "opencode"
-          ],
-          "model": "gpt-6-astra",
-          "variant": "max"
-        },
-        {
-          "providers": [
-            "anthropic-subscription",
-            "anthropic",
-            "anthropic-api",
-            "github-copilot",
-            "opencode"
+            "anthropic-subscription"
           ],
           "model": "claude-fable-5-2",
           "variant": "max"
@@ -1001,17 +612,7 @@
             "github-copilot",
             "opencode"
           ],
-          "model": "gpt-6.2-sol",
-          "variant": "medium"
-        },
-        {
-          "providers": [
-            "openai",
-            "chatgpt-subscription",
-            "github-copilot",
-            "opencode"
-          ],
-          "model": "gpt-6.1-sol",
+          "model": "gpt-6.3-astra",
           "variant": "medium"
         },
         {
@@ -1021,16 +622,6 @@
             "opencode"
           ],
           "model": "gemini-4-argon",
-          "variant": "low"
-        },
-        {
-          "providers": [
-            "anthropic",
-            "anthropic-api",
-            "github-copilot",
-            "opencode"
-          ],
-          "model": "claude-opus-5-5",
           "variant": "low"
         },
         {

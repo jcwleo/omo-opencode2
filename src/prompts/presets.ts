@@ -1,3 +1,4 @@
+import { lightweightPrompt, type PromptRole } from "./lightweight.ts"
 import { buildPreset, resolvePresetName } from "./model-variants.generated.js"
 
 export type ToolDescriptions = Readonly<Record<string, { readonly description: string }>>
@@ -132,9 +133,14 @@ export function renderPreset(name: string, tools: ToolDescriptions, hits?: Map<P
 
 const rendered = new Map<string, string>()
 
-export function presetPromptFor(providerID: string, modelID: string, tools: ToolDescriptions): string | undefined {
+export function presetPromptFor(providerID: string, modelID: string, tools: ToolDescriptions, role: PromptRole | "legacy" = "primary"): string | undefined {
   const name = resolvePresetName({ providerID, modelID })
+  if (role === "worker") return lightweightPrompt(appNameFor(name ?? ""), role, new Set(Object.keys(tools)))
   if (name === undefined) return undefined
+  const astra63 = name === "gpt-6-astra" && /(?:^|[/@:._-])gpt[._-]?6[._-]?3[._-]astra(?:$|[/@:._-])/i.test(modelID)
+  if (role !== "legacy" && (astra63 || name === "claude-opus-5-5")) {
+    return lightweightPrompt(appNameFor(name), role, new Set(Object.keys(tools)))
+  }
   const key = JSON.stringify([name, Object.keys(tools).sort().map((tool) => [tool, snippetFor(tool, tools[tool]?.description ?? "")])])
   const cached = rendered.get(key)
   if (cached !== undefined) return cached

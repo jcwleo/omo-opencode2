@@ -1,5 +1,6 @@
 import { Agent, Model, Provider, type Plugin } from "@opencode/plugin"
-import { isRecord } from "../omo/shared.ts"
+import { isRecord, wildcardMatches } from "../omo/shared.ts"
+import { WORKER_BOUNDARIES } from "../prompts/lightweight.ts"
 import { categoryPromptAppend } from "../prompts/model-variants.generated.js"
 import type { AgentDefinition } from "./definitions.ts"
 import routing from "./routing.generated.json"
@@ -77,6 +78,10 @@ export function categoryAppendFor(agentId: string, modelId: string): string | un
   return CATEGORY_AGENT_IDS.has(agentId) ? categoryPromptAppend(agentId.slice(CATEGORY_AGENT_PREFIX.length), modelId) : undefined
 }
 
+export function workerInstructions(agentId: string, modelId: string): string {
+  return [categoryAppendFor(agentId, modelId), WORKER_BOUNDARIES].filter(Boolean).join("\n\n")
+}
+
 async function resolveAgentModels(
   ctx: Plugin.Context,
   overrides: ReadonlyMap<string, ModelChoice>,
@@ -89,11 +94,6 @@ async function resolveAgentModels(
     if (choice !== undefined) resolved.set(agentId, choice)
   }
   return resolved
-}
-
-function wildcardMatches(pattern: string, value: string): boolean {
-  const source = pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".")
-  return new RegExp(`^${source}$`).test(value)
 }
 
 // Last match wins: every skill is denied when the latest rule covering all skills denies them and no later rule
@@ -132,7 +132,7 @@ export async function registerAgentRouting(
         agent.mode = "subagent"
         agent.description = definition.description
         if (definition.system !== undefined) agent.system = definition.system
-        agent.permissions = [...agent.permissions, ...definition.permissions]
+        agent.permissions = [...agent.permissions, ...definition.permissions, { action: "agy", resource: "*", effect: "deny" }]
       })
     }
     if (options.removeBuiltinSubagents) for (const id of REPLACED_BUILTIN_SUBAGENTS) editor.remove(id)
@@ -160,16 +160,13 @@ export async function registerAgentRouting(
     }
   })
 
-  await ctx.session.hook("context", (event) => {
-    const append = categoryAppendFor(event.agent, event.model.id)
-    if (append !== undefined) event.system.push({ type: "text", text: append })
-  })
-
   // OpenCode 2.2 appends `skill browser deny` to every agent, which keeps the `skill` tool listed for an agent whose
   // rules deny every skill (omo/explore and the other read-only agents); drop the tool those agents can never use.
   const omoAgentIds: ReadonlySet<string> = new Set(defined)
   await ctx.session.hook("context", async (event) => {
-    if (!omoAgentIds.has(event.agent) || event.tools.skill === undefined) return
+    if (!omoAgentIds.has(event.agent)) return
+    event.system.push({ type: "text", text: workerInstructions(event.agent, event.model.id) })
+    if (event.tools.skill === undefined) return
     const agent = (await ctx.agent.get({ agentID: event.agent })).data
     if (deniesEverySkill(agent.permissions)) delete event.tools.skill
   })

@@ -34,8 +34,8 @@ function distinctiveLine(body: string, absentFrom = ""): string {
   return line.trim()
 }
 
-function presetHead(): string {
-  const preset = presetPromptFor(PROVIDER, MODEL_ID, {})
+function presetHead(role: "primary" | "worker" = "primary"): string {
+  const preset = presetPromptFor(PROVIDER, MODEL_ID, {}, role)
   if (preset === undefined) throw new Error(`no Senpi preset matches ${MODEL_REF}`)
   return preset.slice(0, 120)
 }
@@ -75,7 +75,7 @@ const S1 = newSessionID()
 beforeAll(async () => {
   stub = USE_STUB ? startStubProvider(followInstructions) : undefined
   box = await Sandbox.create({
-    pluginOptions: { models: { "omo/deep-low": MODEL, "omo/quick": MODEL }, reflection: false, dream: false },
+    pluginOptions: { models: { "omo/quick": MODEL, "omo/standard": MODEL, "omo/deep": MODEL }, reflection: false, dream: false },
     omoConfig: {
       categories: { writing: { model: MODEL } },
       memory: { nudge: { enabled: true, every_user_turns: NUDGE_EVERY } },
@@ -124,11 +124,11 @@ describe("plugin surface", () => {
     const agentFiles = readdirSync(join(PLUGIN_ROOT, "agents/omo")).filter((file) => file.endsWith(".md"))
     const listed = await box.api<{ data: { id: string; model?: { providerID: string; id: string; variant?: string } }[] }>("agent.list")
     const omo = listed.data.filter((agent) => agent.id.startsWith("omo/"))
+    expect(omo).toHaveLength(15)
     expect(omo.map((agent) => agent.id).sort()).toEqual(agentFiles.map((file) => `omo/${file.replace(/\.md$/, "")}`).sort())
     const model = (id: string) => omo.find((agent) => agent.id === id)?.model
     const expected = { providerID: PROVIDER, id: MODEL_ID, ...(VARIANT === undefined ? {} : { variant: VARIANT }) }
-    expect(model("omo/quick")).toMatchObject(expected)
-    expect(model("omo/deep-low")).toMatchObject(expected)
+    for (const id of ["omo/quick", "omo/standard", "omo/deep"]) expect(model(id)).toMatchObject(expected)
     expect(model("omo/writing")?.id).not.toBe(MODEL_ID)
   })
 
@@ -139,11 +139,13 @@ describe("plugin surface", () => {
     expect(ids).not.toContain("explore")
     expect(listed.filter((agent) => agent.id.startsWith("omo/")).every((agent) => agent.mode === "subagent")).toBe(true)
     const subagentRules = (id: string) => listed.find((agent) => agent.id === id)?.permissions.filter((rule) => rule.action === "subagent").map((rule) => `${rule.resource}:${rule.effect}`)
-    expect(subagentRules("omo/deep-low")).toEqual(["*:deny", "omo/explore:allow", "omo/librarian:allow"])
+    for (const id of ["omo/standard", "omo/deep"]) {
+      expect(subagentRules(id)).toEqual(["*:deny", "omo/explore:allow", "omo/librarian:allow"])
+      expect(listed.find((agent) => agent.id === id)?.system).toBeUndefined()
+    }
     expect(subagentRules("omo/quick")).toEqual(["*:deny"])
     const explorePrompt = readFileSync(join(PLUGIN_ROOT, "agents/omo/explore.md"), "utf8").replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "").trim()
     expect(listed.find((agent) => agent.id === "omo/explore")?.system).toBe(explorePrompt)
-    expect(listed.find((agent) => agent.id === "omo/deep-low")?.system).toBeUndefined()
   })
 })
 
@@ -170,6 +172,8 @@ describe(`sisyphus agent on ${MODEL}`, () => {
     expect(block).toContain("read it with the `read` tool")
     expect(block).not.toContain("recalled-memory")
     const tools = toolNames(body)
+    const catalog = body.tools?.find((tool) => tool.function.name === "subagent")?.function.description
+    expect(catalog?.match(/ESCALATE: ([\w-]+)/)?.[1]).toBe("deep")
     for (const name of ["memory", "execute", "read", "lsp_diagnostics", "lsp_goto_definition", "lsp_find_references", "lsp_symbols"]) expect(tools).toContain(name)
     if (USES_PATCH) {
       expect(tools).toContain("patch")
@@ -184,7 +188,7 @@ describe(`sisyphus agent on ${MODEL}`, () => {
 
   test("ultrawork attaches the directive once, then the reminder, and again after compaction", async () => {
     const expected = ultraworkSkillFor(MODEL_ID)
-    const marker = distinctiveLine(skillBody(expected), skillBody(expected === "ultrawork" ? "ultrawork-gpt-6-astra" : "ultrawork"))
+    const marker = distinctiveLine(skillBody(expected), skillBody(expected === "ultrawork" ? "ultrawork-gpt-6-2" : "ultrawork"))
     const session = newSessionID()
     await box.run(session, "ulw reply with exactly the word pong", { model: MODEL })
     expect(lastUserText(box.lastRequest(session))).toContain(marker)
@@ -204,7 +208,8 @@ describe(`sisyphus agent on ${MODEL}`, () => {
     await box.run(session, "In one short sentence, what is ulw-research for?", { model: MODEL })
     const user = lastUserText(box.lastRequest(session))
     expect(user).toContain("<omo-ulw-research-pointer>")
-    expect(user).toContain("`ultimate-browsing`")
+    expect(user).not.toContain("`ultimate-browsing`")
+    expect(user).not.toContain("`browser`")
   })
 
   test("a skill command runs with its skill attached", async () => {
@@ -229,15 +234,16 @@ describe(`omo subagents on ${MODEL}`, () => {
     expect(systemText(body).startsWith(presetHead())).toBe(false)
   })
 
-  test("omo/quick runs on the models option model with its category context", async () => {
+  test.each(["quick", "standard", "deep"])("omo/%s runs on the models option model with its category context", async (category) => {
     const session = newSessionID()
-    await box.run(session, "Reply with exactly the word pong.", { agent: "omo/quick" })
+    await box.run(session, "Reply with exactly the word pong.", { agent: `omo/${category}` })
     expect(box.requestModels(session).every((model) => model === MODEL_REF)).toBe(true)
-    const append = categoryPromptAppend("quick", MODEL_ID)
+    const append = categoryPromptAppend(category, MODEL_ID)
     expect(append).toBeDefined()
     const system = systemText(box.lastRequest(session))
     expect(system).toContain(append ?? "")
-    expect(system.startsWith(presetHead())).toBe(true)
+    if (category === "standard") expect(system.match(/ESCALATE: ([\w-]+)/)?.[1]).toBe("deep")
+    expect(system.startsWith(presetHead("worker"))).toBe(true)
     expect(toolNames(box.lastRequest(session))).toContain("skill")
   })
 })

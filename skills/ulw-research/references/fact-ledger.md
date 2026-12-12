@@ -2,7 +2,7 @@
 
 `$SESSION_DIR/fact-ledger.json` holds every number and every direct quotation a research run may put in front of a reader. Rows come only from a source snapshot (through a deterministic locator), from a script-computed derivation, or from an explicit assumption with a rationale. A report source never carries a typed value: it carries a placeholder, and `fact fill` renders the row. The validity rules (ids, per-kind columns, the status machine) are in [fact-ledger-grammar.md](fact-ledger-grammar.md); this file is the working guide.
 
-Every command is `node "$SKILL_DIR/scripts/report-tools.mjs" <command> --session-dir "$SESSION_DIR"`; the flags and exit codes are in [deliverable-phase.md](deliverable-phase.md), sections 10 and 11.
+Invoke the helpers as `node "$SKILL_DIR/scripts/report-tools.mjs" <command>` with `--session-dir "$SESSION_DIR"` for session commands. See [Delivery and report CLI](deliverable-phase.md) for the run setup, source ledger, and verification examples.
 
 ## Files
 
@@ -65,11 +65,28 @@ Coverage is fail-closed. A consumer treats a non-empty `unverified` list as bloc
 
 `fact meaning-check` writes these lists into `fidelity-meaning-defects.json` through the one fidelity record writer (`writeFidelityRecord` in `scripts/fidelity-records.mjs`). The record is the envelope every fidelity record carries, `record_kind` (`meaning`), `artifact_sha256` and `report` (copied from `pairs.json`, so the record names the edition the readers judged), `written_at`, and `defects` (the folded defects plus one `meaning_unverified` per unread pair), followed by the run fields `command`, `status`, `exitCode`, `run_id`, `pairs_sha256`, `counts`, `dropped`, `unverified`, `calibration_path`, `calibration_written`, `calibration_replaced`, and `promotion_eligibility`. Any other field makes the record malformed. A pairs file without `artifact_sha256` and `report` exits 2 before anything is written. The delivery barrier refuses the record when no delivered edition's source bytes hash to its `artifact_sha256`, so a rewrite needs a fresh `fact pairs` and reader run.
 
+## Writing and checking an edition
+
+Use these placeholders in HTML or Markdown, with the exact label on an active ledger row:
+
+| Placeholder | Output |
+| --- | --- |
+| `{{F12:span_len}}` | Recorded value and unit |
+| `{{F12:span_len:value}}` / `{{F12:span_len:unit}}` | Only the value or only the unit |
+| `{{F12:span_len:q}}` | Value with the source qualifier, when present |
+| `{{Q7:completion}}` | Full quote with source marker |
+| `{{Q7:completion:lead=8}}` | First eight words; choose the cut so it preserves context |
+| `{{Q7:completion:from="no earlier":to="2027"}}` | Inclusive contiguous span; each JSON-string anchor must occur exactly once, in order |
+
+For HTML claim-kind annotations, use [markup around a supported pointer](fidelity-claim-kinds.md), not prefixed `{{V:…}}`, `{{D:…}}`, or `{{A:…}}` tokens. Bind the original plus translation when the brief permits it: place `<span data-translates="Q7">...</span>` immediately after its quote pointer in HTML or `<!-- translates: Q7 -->` and the translation text on the same line as that marker in Markdown.
+
+Keep `<out>.fill-map.json`; it is required for Markdown verification. For HTML, the filled markup holds the fact and claim bindings. The CLI's Markdown projection does not preserve HTML claim-kind wrappers or `data-claim` bindings: use Markdown citations, verify supported facts with the map, and review semantic bindings separately. If the edition needs machine-checked assumption or verification kinds, use HTML. Write another edition from its source, not by manually copying the filled values.
+
 ## Operations
 
 - `fact add --source S<n> <locator> --label <label>` registers a measured row; `fact add --assumed <value> --unit <unit> --rationale <why> --label <label>` registers an assumption.
 - `fact quote --source S<n> --match "<words>" --label <label>` registers a quotation.
-- `fact derive --op <sum|diff|growth|ratio|share|convert|expr> ...` computes a new row from active rows and prints its id; the placeholder uses that id. Operands go by position for sum, diff, and convert (`--to <unit>`), as `--from/--to`, `--part/--whole`, or `--num/--den` for growth, share, and ratio, and as one formula argument for expr. Every op except convert declares its result unit with `--unit <unit>` (`--unit null` for dimensionless); a `%` sum also needs `--disjoint --reference <denominator> --rationale <why>`. The unit rules are in `unit-rules.md`.
+- `fact derive --op <sum|diff|growth|ratio|share|convert|expr> ...` computes a new row from active rows and prints its id; the placeholder uses that id. Operands go by position for sum, diff, and convert (`--to <unit>`), as `--from/--to`, `--part/--whole`, or `--num/--den` for growth, share, and ratio, and as one formula argument for expr. Every op except convert declares its result unit with `--unit <unit>` (`--unit null` for dimensionless); a `%` sum also needs `--disjoint --reference <denominator> --rationale <why>`. Check comparability and the [unit rules](unit-rules.md); an expression's compatibility is recorded as `unchecked`.
 - `fact retract <id> --reason <why>` retires a row; `--replacement <id>` marks it superseded by another active row. Rows that depend on a retired row fail at fill time.
 - `fact export --csv --out <file>` writes `fact_id,label,plot_value,unit` for every active value row: the only data a chart may plot.
 - `fact fill <src> --out <file>` renders every placeholder from the ledger; `fact verify <file>` checks the filled edition against the ledger, the snapshots, and the claim index; `outcome set <format> delivered` records intent permissively, while the required `outcome verify` and `outcome finish` enforce the delivery barrier.
@@ -79,7 +96,7 @@ Coverage is fail-closed. A consumer treats a non-empty `unverified` list as bloc
 
 `pairs.json` is `{ schemaVersion, skipped, report, format, artifact_sha256, pairs_sha256, counts, verdict_schema, pairs }`. `verdict_schema` is the machine-read verdict contract (the allowed `model_tier`, `verdict`, and `drift_kind` values and the required fields), built from the registries in `meaning-check.mjs`; hand it to the reader with the pairs. Each pair has `pair_id` (`P<n>` in document order), `kind` (`quote`, `claim`, or `translation`), `sentence_key`, `sentence`, `source_lang`, `report_lang`, `force_strong`, and either `fact_ids` with `quote` or `claim_id` with `statement`.
 
-A reader writes one verdict file per tier: `{ "model_tier": "cheap" | "strong", "verdicts": [...] }` (a bare array works when each verdict names its own `model_tier`). One verdict per pair:
+Collect one verdict file per tier: `{ "model_tier": "cheap" | "strong", "verdicts": [...] }` (a bare array works when each verdict names its own `model_tier`). `cheap` and `strong` are CLI labels, not OpenCode agent names. One verdict per pair:
 
 | Field | Value |
 | --- | --- |
@@ -90,6 +107,6 @@ A reader writes one verdict file per tier: `{ "model_tier": "cheap" | "strong", 
 | `source_fragment` | for `drift`, a non-empty verbatim substring of the pair's `quote` or `statement` |
 | `explanation` | one sentence, for the briefing; never read by the scripts |
 
-A verdict that breaks any rule is dropped and listed in the record's `dropped` with its reason; it never becomes a defect. Both tiers naming the same `drift_kind` other than `other` on one pair is `meaning_drift_confirmed` (major); one tier, or two tiers that disagree, is `meaning_drift_warn` (minor). `--dispute P<n> --reason` keeps the defect and marks its calibration line `disputed`; the command still exits `1`, and the way forward is the repair loop described in deliverable-phase.md ("After a dispute"). A `{"skipped": true}` pairs file is accepted only when the locked brief says `meaning check: off`; with the check on (`meaning_check_required`) or no locked block (`fidelity_interview_incomplete`) it exits `1`. Every entry of `unverified` becomes one `meaning_unverified` defect (major), so a pair no reader judged fails the command (exit 1) through the same registry policy as any other defect. A malformed `pairs.json` or an unreadable verdict file exits 2.
+A verdict that breaks any rule is dropped and listed in the record's `dropped` with its reason; it never becomes a defect. Both tiers naming the same `drift_kind` other than `other` on one pair is `meaning_drift_confirmed` (major); one tier, or two tiers that disagree, is `meaning_drift_warn` (minor). `--dispute P<n> --reason` keeps the defect and marks its calibration line `disputed`; the command still exits `1`. Rewrite or omit the disputed assertion, then verify and recheck meaning. A `{"skipped": true}` pairs file is accepted only when the locked brief says `meaning check: off`; with the check on (`meaning_check_required`) or no locked block (`fidelity_interview_incomplete`) it exits `1`. Every entry of `unverified` becomes one `meaning_unverified` defect (major), so a pair no reader judged fails the command (exit 1) through the same registry policy as any other defect. A malformed `pairs.json` or an unreadable verdict file exits 2.
 
 `fidelity-calibration.jsonl` starts with a header line `{ "header": true, "promotion": ... }` holding the promotion criterion, then per run one run line `{ "run": true, run_id, pairs_sha256, flagged }` (written even when nothing was flagged, so `min_runs` counts real runs) and one line per flagged pair: `kind`, `pair_id`, `tiers`, `drift_kind`, `confirmed`, `disputed`, `reason`, `run_id`, `pairs_sha256`. The run id (`--run-id`, or a hash of the pairs and verdict files only, never the dispute) keys the run: rerunning the same inputs, with or without `--dispute`, replaces that run's lines in place, and a dispute recorded earlier carries forward to the rewritten lines. A corrupt log line exits `2` naming `<path>:<line>`. The record's `promotion_eligibility` evaluates the criterion over the log, counting report-level false blocks over the last `false_block_window` runs.

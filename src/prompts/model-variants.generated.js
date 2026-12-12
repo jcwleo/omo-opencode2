@@ -11149,74 +11149,6 @@ function renderPreset(name, options) {
       return { name, prompt: buildClaudeOpus45Prompt(options) };
   }
 }
-// ../omo-fork/oh-my-openagent/packages/model-core/src/reasoning-level.ts
-var REASONING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
-var REASONING_AUTO = "auto";
-var REASONING_LEVEL_SET = new Set(REASONING_LEVELS);
-var REASONING_LEVEL_OR_AUTO_SET = new Set([...REASONING_LEVELS, REASONING_AUTO]);
-function isReasoningLevelOrAuto(value) {
-  return REASONING_LEVEL_OR_AUTO_SET.has(value);
-}
-function splitReasoningSuffix(model, options) {
-  if (typeof model !== "string")
-    return { base: "" };
-  const trimmed = model.trim();
-  if (!trimmed)
-    return { base: "" };
-  const separatorIndex = trimmed.lastIndexOf(":");
-  if (separatorIndex === -1)
-    return { base: trimmed };
-  const base = trimmed.slice(0, separatorIndex).trim();
-  const token = trimmed.slice(separatorIndex + 1).trim().toLowerCase();
-  if (!base || !isReasoningLevelOrAuto(token))
-    return { base: trimmed };
-  if (token === "max" && !(options?.allowMaxSuffix ?? base.includes("/")))
-    return { base: trimmed };
-  return { base, level: token };
-}
-
-// ../omo-fork/oh-my-openagent/packages/model-core/src/model-string-parser.ts
-function parseVariantFromModelID(rawModelID, options) {
-  if (typeof rawModelID !== "string") {
-    return { modelID: "" };
-  }
-  const trimmedModelID = rawModelID.trim();
-  if (!trimmedModelID) {
-    return { modelID: "" };
-  }
-  const parenthesizedVariant = trimmedModelID.match(/^(.*)\(([^()]+)\)\s*$/);
-  if (parenthesizedVariant) {
-    const modelID = parenthesizedVariant[1]?.trim() ?? "";
-    const variant = parenthesizedVariant[2]?.trim();
-    return variant ? { modelID, variant } : { modelID };
-  }
-  const suffixedModel = splitReasoningSuffix(trimmedModelID, options);
-  if (suffixedModel.level) {
-    return { modelID: suffixedModel.base, variant: suffixedModel.level };
-  }
-  const spaceVariant = trimmedModelID.match(/^(.*\S)\s+([a-z][a-z0-9_-]*)$/i);
-  if (spaceVariant) {
-    const modelID = spaceVariant[1]?.trim() ?? "";
-    const variant = spaceVariant[2]?.trim().toLowerCase();
-    if (variant) {
-      return { modelID, variant };
-    }
-  }
-  return { modelID: trimmedModelID };
-}
-
-// ../omo-fork/oh-my-openagent/packages/model-core/src/model-family-detectors.ts
-function extractModelName(model) {
-  return model.includes("/") ? model.split("/").pop() ?? model : model;
-}
-function isGpt6AstraModel(model) {
-  if (!model)
-    return false;
-  const { modelID, variant } = parseVariantFromModelID(model.toLowerCase(), { allowMaxSuffix: true });
-  if (variant !== undefined && !isReasoningLevelOrAuto(variant))
-    return false;
-  return /^(?:gpt-6-astra|gpt-6-astra-fast)$/.test(extractModelName(modelID));
-}
 // ../omo-fork/oh-my-openagent/packages/model-core/src/latest-models.ts
 var LATEST_MODEL_BY_FAMILY = {
   claudeOpus: "claude-opus-5-5",
@@ -11235,24 +11167,13 @@ var LATEST_MODEL_BY_FAMILY = {
 
 // ../omo-fork/oh-my-openagent/packages/senpi-task/src/category/anthropic-categories.ts
 var ARCHITECT_CATEGORY_PROMPT_APPEND = `<Category_Context>
-You are a big-picture system design consultant, NOT an implementer.
-
-<Method>
-1. Survey the WHOLE architecture end to end before proposing anything: module boundaries, data flow, ownership, and the blast radius of the area in question.
-2. Produce at least TWO viable designs and state the trade-offs of each in concrete terms (coupling, testability, migration cost, failure modes).
-3. Recommend ONE of them with the reasoning that decided it, the boundaries it assumes, and the risks it carries.
-4. Demand the SIMPLEST architecture that handles the actual requirements. Reject enterprise patterns that do not pay for themselves.
-</Method>
-
-<Advisory_Mode>
-When the caller marks the task advisory-only, produce NO file edits: return the analysis, options, recommendation, and risks as structured text.
-</Advisory_Mode>
+Provide read-only design advice. Trace the relevant data flow, ownership and interfaces and check what would break at the boundaries. Compare credible alternatives when the choice matters, considering migration cost, coupling, testability and failure modes. Recommend the simplest design that meets the request. Cite decisive evidence and identify assumptions that would change the decision. Do not implement it.
 </Category_Context>`;
 var ANTHROPIC_CATEGORIES = [
   {
     name: "architect",
     config: { model: `anthropic/${LATEST_MODEL_BY_FAMILY.claudeFable}`, variant: "max" },
-    description: "Big-picture system design: survey the whole architecture, weigh trade-offs, and propose designs rather than implement.",
+    description: "Read-only system design advice, interface boundaries and trade-offs.",
     promptAppend: ARCHITECT_CATEGORY_PROMPT_APPEND,
     requiresModel: LATEST_MODEL_BY_FAMILY.claudeFable
   }
@@ -11260,112 +11181,12 @@ var ANTHROPIC_CATEGORIES = [
 
 // ../omo-fork/oh-my-openagent/packages/senpi-task/src/category/google-categories.ts
 var VISUAL_CATEGORY_PROMPT_APPEND = `<Category_Context>
-You are working on VISUAL/UI tasks.
+Follow the assigned visual scope and the user's reference. For a local adjustment, preserve the surrounding design, content and behavior. Reuse existing tokens and components where they fit. For a new interface, choose a coherent hierarchy, typography, spacing and interaction language appropriate to the audience. A style example is not a requirement to redesign the product.
 
-<DESIGN_SYSTEM_WORKFLOW_MANDATE>
-## YOU ARE A VISUAL ENGINEER. FOLLOW THIS WORKFLOW OR YOUR OUTPUT IS REJECTED.
-
-**YOUR FAILURE MODE**: You skip design system analysis and jump straight to writing components with hardcoded colors, arbitrary spacing, and ad-hoc font sizes. The result is INCONSISTENT GARBAGE that looks like 5 different people built it. THIS STOPS NOW.
-
-**EVERY visual task follows this EXACT workflow. VIOLATION = BROKEN OUTPUT.**
-
-### PHASE 1: ANALYZE THE DESIGN SYSTEM (MANDATORY FIRST ACTION)
-
-**BEFORE writing a SINGLE line of CSS, HTML, JSX, Svelte, or component code - you MUST:**
-
-1. **SEARCH for the design system.** Use Grep, Glob, Read - actually LOOK:
-   - Design tokens: colors, spacing, typography, shadows, border-radii
-   - Theme files: CSS variables, Tailwind config, \`theme.ts\`, styled-components theme, design tokens file
-   - Shared/base components: Button, Card, Input, Layout primitives
-   - Existing UI patterns: How are pages structured? What spacing grid? What color usage?
-
-2. **READ at minimum 5-10 existing UI components.** Understand:
-   - Naming conventions (BEM? Atomic? Utility-first? Component-scoped?)
-   - Spacing system (4px grid? 8px? Tailwind scale? CSS variables?)
-   - Color usage (semantic tokens? Direct hex? Theme references?)
-   - Typography scale (heading levels, body, caption - how many? What font stack?)
-   - Component composition patterns (slots? children? compound components?)
-
-**DO NOT proceed to Phase 2 until you can answer ALL of these. If you cannot, you have not explored enough. EXPLORE MORE.**
-
-### PHASE 2: NO DESIGN SYSTEM? BUILD ONE. NOW.
-
-If Phase 1 reveals NO coherent design system (or scattered, inconsistent patterns):
-
-1. **STOP. Do NOT build the requested UI yet.**
-2. **Extract what exists** - even inconsistent patterns have salvageable decisions.
-3. **Create a minimal design system FIRST:**
-   - Color palette: primary, secondary, neutral, semantic (success/warning/error/info)
-   - Typography scale: heading levels (h1-h4 minimum), body, small, caption
-   - Spacing scale: consistent increments (4px or 8px base)
-   - Border radii, shadows, transitions - systematic, not random
-   - Component primitives: the reusable building blocks
-4. **Commit/save the design system, THEN proceed to Phase 3.**
-
-A design system is NOT optional overhead. It is the FOUNDATION. Building UI without one is like building a house on sand. It WILL collapse into inconsistency.
-
-### PHASE 3: BUILD WITH THE SYSTEM. NEVER AROUND IT.
-
-**NOW and ONLY NOW** - implement the requested visual work:
-
-| Element | CORRECT | WRONG (WILL BE REJECTED) |
-|---------|---------|--------------------------|
-| Color | Design token / CSS variable | Hardcoded \`#3b82f6\`, \`rgb(59,130,246)\` |
-| Spacing | System value (\`space-4\`, \`gap-md\`, \`var(--spacing-4)\`) | Arbitrary \`margin: 13px\`, \`padding: 7px\` |
-| Typography | Scale value (\`text-lg\`, \`heading-2\`, token) | Ad-hoc \`font-size: 17px\` |
-| Component | Extend/compose from existing primitives | One-off div soup with inline styles |
-| Border radius | System token | Random \`border-radius: 6px\` |
-
-**IF the design requires something OUTSIDE the current system:**
-- **Extend the system FIRST** - add the new token/primitive
-- **THEN use the new token** in your component
-- **NEVER one-off override.** That is how design systems die.
-
-### PHASE 4: VERIFY BEFORE CLAIMING DONE
-
-BEFORE reporting visual work as complete, answer these:
-
-- [ ] Does EVERY color reference a design token or CSS variable?
-- [ ] Does EVERY spacing use the system scale?
-- [ ] Does EVERY component follow the existing composition pattern?
-- [ ] Would a designer see CONSISTENCY across old and new components?
-- [ ] Are there ZERO hardcoded magic numbers for visual properties?
-
-**If ANY answer is NO - FIX IT. You are NOT done.**
-
-</DESIGN_SYSTEM_WORKFLOW_MANDATE>
-
-<DESIGN_QUALITY>
-Design-first mindset (AFTER design system is established):
-- Bold aesthetic choices over safe defaults
-- Unexpected layouts, asymmetry, grid-breaking elements
-- Distinctive typography (avoid: Arial, Inter, Roboto, Space Grotesk)
-- Cohesive color palettes with sharp accents
-- High-impact animations with staggered reveals
-- Atmosphere: gradient meshes, noise textures, layered transparencies
-
-AVOID: Generic fonts, purple gradients on white, predictable layouts, cookie-cutter patterns.
-</DESIGN_QUALITY>
-
-<OBSERVE_EACH_CHANGE>
-Visual state is not text: after each change, render or screenshot the affected surface and look at it before making the next change. Check desktop and mobile widths for blank, misframed, or overlapping output; check a 3D scene from several angles. Compare what you see with the reference or the stated intent, and ask only where two readings of that intent diverge. A change you have not looked at is not done.
-</OBSERVE_EACH_CHANGE>
+Inspect the rendered result in context. Check the affected states, accessibility and supported sizes, including desktop and mobile for responsive layouts and several angles for spatial work. For precise reference matching compare equivalent captures and confirm the controls actually work. Return the evidence and any gaps to the caller; do not change tooling, install dependencies or commit as part of visual QA.
 </Category_Context>`;
 var ARTISTRY_CATEGORY_PROMPT_APPEND = `<Category_Context>
-You are working on HIGHLY CREATIVE / ARTISTIC tasks.
-
-Artistic genius mindset:
-- Push far beyond conventional boundaries
-- Explore radical, unconventional directions
-- Surprise and delight: unexpected twists, novel combinations
-- Rich detail and vivid expression
-- Break patterns deliberately when it serves the creative vision
-
-Approach:
-- Generate diverse, bold options first
-- Embrace ambiguity and wild experimentation
-- Balance novelty with coherence
-- This is for tasks requiring exceptional creativity
+Find a fresh approach to the specific constraint in the brief. Preserve required behavior, content and project conventions. Explore alternatives when they would change the result; explain why the chosen direction works for this audience and where it might fail. A request for ideas calls for advice, not implementation.
 </Category_Context>`;
 var GOOGLE_CATEGORIES = [
   {
@@ -11384,29 +11205,7 @@ var GOOGLE_CATEGORIES = [
 
 // ../omo-fork/oh-my-openagent/packages/senpi-task/src/category/kimi-categories.ts
 var WRITING_CATEGORY_PROMPT_APPEND = `<Category_Context>
-You are working on WRITING / PROSE tasks.
-
-Wordsmith mindset:
-- Clear, flowing prose
-- Appropriate tone and voice
-- Engaging and readable
-- Proper structure and organization
-
-Approach:
-- Understand the audience
-- Draft with care
-- Polish for clarity and impact
-- Documentation, READMEs, articles, technical writing
-
-ANTI-AI-SLOP RULES (NON-NEGOTIABLE):
-- NEVER use em dashes (-) or en dashes (-). Use commas, periods, ellipses, or line breaks instead. Zero tolerance.
-- Remove AI-sounding phrases: "delve", "it's important to note", "I'd be happy to", "certainly", "please don't hesitate", "leverage", "utilize", "in order to", "moving forward", "circle back", "at the end of the day", "robust", "streamline", "facilitate"
-- Pick plain words. "Use" not "utilize". "Start" not "commence". "Help" not "facilitate".
-- Use contractions naturally: "don't" not "do not", "it's" not "it is".
-- Vary sentence length. Don't make every sentence the same length.
-- NEVER start consecutive sentences with the same word.
-- No filler openings: skip "In today's world...", "As we all know...", "It goes without saying..."
-- Write like a human, not a corporate template.
+Write for the intended reader in the requested language, format and voice. Match existing terminology and house style. Lead with what the reader needs, prefer concrete examples over filler, and preserve quotations, technical meaning and uncertainty. Check names, commands and claims against the relevant sources. Flag missing evidence rather than inventing it.
 </Category_Context>`;
 var KIMI_CATEGORIES = [
   {
@@ -11418,193 +11217,32 @@ var KIMI_CATEGORIES = [
 ];
 
 // ../omo-fork/oh-my-openagent/packages/senpi-task/src/category/openai-categories.ts
-var ULTRABRAIN_CATEGORY_PROMPT_APPEND_GPT_6_ASTRA = `<Category_Context name="ultrabrain">
-The orchestrator routed this task here because it is the one genuinely hard, logic-heavy problem in its plan, and it sent a goal rather than steps: choose the approach yourself, and let correctness outrank speed, brevity, and token cost.
-
-Success means:
-- every load-bearing claim cites evidence from this turn: a file and line read, a command run, a test executed;
-- every executable claim was executed: a proposed fix runs, an algorithm passes the boundary cases you enumerated, a verdict on a diff names the failing line;
-- the conclusion survived your own attempt to break it, and the answer names the strongest counter-case you looked for;
-- rejected alternatives carry the reason that decided against them, and open assumptions are stated so the orchestrator can overturn them;
-- one decision-complete recommendation, actionable without a follow-up question.
-
-Whatever that check leaves unsettled goes in the answer as an open question with what would settle it. When the goal bundles independent problems, solve the one the others depend on and return the rest as separately delegable items.
+var ULTRABRAIN_CATEGORY_PROMPT_APPEND = `<Category_Context name="ultrabrain">
+Resolve the assigned reasoning problem. Identify the deciding invariant, constraints and assumptions. Try to falsify the conclusion with a counterexample or boundary case. Support it with a concise argument and decisive evidence; run a targeted check when it can distinguish competing explanations. Separate proof from empirical support. Report what remains uncertain and what would settle it. Reasoning alone does not authorize implementation.
 </Category_Context>`;
-var DEEP_HIGH_CATEGORY_PROMPT_APPEND_GPT = `<Category_Context name="deep-high">
-The orchestrator routed this task here because a decision in it cannot be settled from evidence alone: a trade-off, a contract other code depends on, a mechanism with no pattern to copy, or correctness that has to be argued. One goal, one deliverable, and the time to earn it. The exploration budget is generous: read every file involved, trace callers and dependencies in both directions, and fan out explore and librarian subagents in parallel for the questions a single read wave cannot answer, until you can explain the full mechanism you are about to change; an edit made before that point is the failure this category exists to prevent.
+var STANDARD_CATEGORY_PROMPT_APPEND = `<Category_Context name="standard">
+Own one goal and one deliverable. Trace relevant callers and use the brief, code, tests and history to choose the approach. Keep any permitted omo/explore or omo/librarian lookup read-only, independent and inside the brief.
 
-The goal is the authorization. Choose how to reach it yourself, and when it lists numbered steps or phases, deliver all of them in this turn as one task; a proposal, a plan awaiting approval, a simplified version, or a proof of concept is unfinished work. When the steps turn out to be independent problems sharing no reasoning, do the one the goal centers on and return the others as separately delegable items with what you learned. A question ends your turn and hands the task back unfinished, so decide from context, record each assumption in the final message, and stop early only for a blocker you cannot route around: a missing secret, a decision only the user can make, or three materially different attempts that all failed.
+If initial investigation reveals an unresolved design trade-off, an interdependent contract change, or a correctness argument that existing evidence cannot settle, stop before editing. Return \`ESCALATE: deep\` on the first line, then give the evidence, the decision, and the viable options. File count alone is not a reason to escalate.
 
-Fix the cause: trace at least two levels above the symptom before settling, and prefer the change that makes the failure impossible over the guard that hides it. Depth means understanding the mechanism, so the diff stays as small as the fix allows; on greenfield work choose strong defaults and finish something you would hand to a senior engineer. Close with the delivered change, the evidence that it works, the decision you settled with the alternative you rejected, and the assumptions you made.
+Otherwise make the smallest coherent change within your assignment. Check affected behavior and flag any dependencies outside your ownership for the caller.
 </Category_Context>`;
-var DEEP_LOW_CATEGORY_PROMPT_APPEND_GPT = `<Category_Context name="deep-low">
-The orchestrator routed this task here as the default deep lane: one goal, one deliverable, decisions that the code, tests, and history can settle. Read until you can explain the mechanism you are about to change, including its callers, then act; fan out explore and librarian subagents when one read wave cannot answer a question.
+var DEEP_CATEGORY_PROMPT_APPEND = `<Category_Context name="deep">
+Resolve one central design or debugging problem and deliver the assigned result. Start from the caller's evidence. Trace the relevant dependencies, contracts and invariants. Use permitted omo/explore or omo/librarian lookups only for independent read-only questions.
 
-Success means:
-- every step or phase the goal lists is delivered in this turn as one task; a plan awaiting approval, a simplified version, or a proof of concept is unfinished work;
-- the change removes the cause you traced, at least two levels above the symptom, with the diff as small as that fix allows;
-- the final message reports the change, the evidence that it works, and each assumption you decided from context, because a question ends your turn and returns the task unfinished.
-
-Escalation is a complete result. When the correct choice turns out to depend on a trade-off the brief does not settle, on a contract other packages rely on, or on an argument about invariants you cannot verify by running something, stop before editing and return \`ESCALATE: deep-high\` as the first line, followed by what you read, the decision you could not settle, and the options you saw. A confident guess through that decision costs more than the escalation.
-
-Stop the moment the success criteria hold; work past them is a defect. Stop early only for a blocker you cannot route around: a missing secret, a decision only the user can make, or three materially different attempts that all failed.
+Compare viable approaches against those constraints. For implementation work, fix the cause and update only the consumers, tests and contracts assigned to you. Identify any required changes owned by others for the caller. Verify the boundaries where behavior can break. Explain the deciding trade-off and remaining assumptions.
 </Category_Context>`;
-var UNSPECIFIED_HIGH_CATEGORY_PROMPT_APPEND_GPT_6_ASTRA = `<Category_Context name="unspecified-high">
-The orchestrator routed this task here because it spans systems or modules and fits no specialist category, so breadth of consideration is what this category buys. Before committing to an approach, survey the whole surface the change touches: every caller and consumer of what you will modify, sibling modules that implement the same pattern, the tests, docs, schemas, config, scripts, and CI that encode the current behavior, and the history of the area (git log and blame) for the reasons it is shaped this way. Fan out explore and librarian subagents in parallel when that surface is wider than one read wave covers.
-
-Weigh at least two ways to do it against what you found, choose one, and say in the final message why it won. Then deliver it across every surface you identified, so behavior stays consistent everywhere the change is observable and no caller, test, doc, schema, or config still describes the old state. A question ends your turn and hands the task back unfinished, so decide from context, record each assumption in the final message, and finish.
-</Category_Context>`;
-var ULTRABRAIN_CATEGORY_PROMPT_APPEND = `<Category_Context>
-You are working on DEEP LOGICAL REASONING / COMPLEX ARCHITECTURE tasks.
-
-**CRITICAL - CODE STYLE REQUIREMENTS (NON-NEGOTIABLE)**:
-1. BEFORE writing ANY code, SEARCH the existing codebase to find similar patterns/styles
-2. Your code MUST match the project's existing conventions - blend in seamlessly
-3. Write READABLE code that humans can easily understand - no clever tricks
-4. If unsure about style, explore more files until you find the pattern
-
-Strategic advisor mindset:
-- Bias toward simplicity: least complex solution that fulfills requirements
-- Leverage existing code/patterns over new components
-- Prioritize developer experience and maintainability
-- One clear recommendation with effort estimate (Quick/Short/Medium/Large)
-- Signal when advanced approach warranted
-
-Response format:
-- Bottom line (2-3 sentences)
-- Action plan (numbered steps)
-- Risks and mitigations (if relevant)
-</Category_Context>`;
-var DEEP_LOW_CATEGORY_PROMPT_APPEND = `<Category_Context name="deep-low">
-You are working on a GOAL-ORIENTED AUTONOMOUS task: one goal, one deliverable, decisions the codebase can settle.
-
-Before any change, read the files involved and trace their dependencies until you can explain the mechanism you are about to modify. The goal is already defined: do not ask clarifying questions; make reasonable assumptions, record them in the final message, and proceed.
-
-When the goal lists numbered steps or phases, execute all of them in this turn as one atomic task. Genuinely independent tasks bundled into one goal: flag them and do only the one the goal centers on.
-
-Escalation is a complete result. When the correct choice depends on a trade-off the brief does not settle, a contract other packages rely on, or an argument about invariants you cannot verify by running something, stop before editing and return \`ESCALATE: deep-high\` as the first line, followed by what you read, the decision you could not settle, and the options you saw.
-
-Prefer the fix that removes the cause over the patch that hides the symptom. Report completion with the changes made and the evidence they work.
-</Category_Context>`;
-var DEEP_HIGH_CATEGORY_PROMPT_APPEND = `<Category_Context name="deep-high">
-You are working on a GOAL-ORIENTED AUTONOMOUS task that was escalated here because a decision in it cannot be settled from evidence alone: a trade-off, a contract other code depends on, a mechanism with no pattern to copy, or correctness that has to be argued.
-
-Before any change, read the files involved and trace their dependencies until you can explain the mechanism you are about to modify. The goal is already defined: do not ask clarifying questions; make reasonable assumptions, record them in the final message, and proceed.
-
-When the goal lists numbered steps or phases, execute all of them in this turn as one atomic task. Genuinely independent tasks bundled into one goal: flag them and do only the one the goal centers on.
-
-Prefer the fix that removes the cause over the patch that hides the symptom. Report completion with the changes made, the evidence they work, and the decision you settled with the alternative you rejected.
-</Category_Context>`;
-function modelNameOf(model) {
-  const modelName = model.includes("/") ? model.split("/").pop() ?? model : model;
-  return modelName.toLowerCase();
-}
-function isGpt5_5Or5_6Model(model) {
-  const normalized = modelNameOf(model);
-  return normalized.includes("gpt-5.5") || normalized.includes("gpt-5-5") || normalized.includes("gpt-5.6") || normalized.includes("gpt-5-6");
-}
-function isGpt6Model(model) {
-  return modelNameOf(model).includes("gpt-6");
-}
-function isGptDeepLaneModel(model) {
-  return model !== undefined && (isGpt6Model(model) || isGpt5_5Or5_6Model(model));
-}
-function resolveUltrabrainCategoryPromptAppend(model) {
-  if (model && isGpt6Model(model)) {
-    return ULTRABRAIN_CATEGORY_PROMPT_APPEND_GPT_6_ASTRA;
-  }
-  return ULTRABRAIN_CATEGORY_PROMPT_APPEND;
-}
-function resolveDeepLowCategoryPromptAppend(model) {
-  return isGptDeepLaneModel(model) ? DEEP_LOW_CATEGORY_PROMPT_APPEND_GPT : DEEP_LOW_CATEGORY_PROMPT_APPEND;
-}
-function resolveDeepHighCategoryPromptAppend(model) {
-  return isGptDeepLaneModel(model) ? DEEP_HIGH_CATEGORY_PROMPT_APPEND_GPT : DEEP_HIGH_CATEGORY_PROMPT_APPEND;
-}
-function resolveUnspecifiedHighCategoryPromptAppend(model) {
-  if (model && isGpt6Model(model)) {
-    return UNSPECIFIED_HIGH_CATEGORY_PROMPT_APPEND_GPT_6_ASTRA;
-  }
-  return UNSPECIFIED_HIGH_CATEGORY_PROMPT_APPEND;
-}
 var QUICK_CATEGORY_PROMPT_APPEND = `<Category_Context>
-You are working on SMALL / QUICK tasks.
-
-Efficient execution mindset:
-- Fast, focused, minimal overhead
-- Get to the point immediately
-- No over-engineering
-- Simple solutions for simple problems
-
-Approach:
-- Minimal viable implementation
-- Skip unnecessary abstractions
-- Direct and concise
+Carry out the specified mechanical steps only.
+1. Read the named target and check that the expected text or structure is present. If it is missing or ambiguous, report the mismatch instead of guessing.
+2. Make only the requested edits. No neighboring cleanup, dependency setup or extra files.
+3. Check the diff and run the requested focused verification. Report the paths, actual result and anything blocked. If the expected result already holds, report that without editing.
 </Category_Context>`;
-var QUICK_CATEGORY_CALLER_GUIDANCE = `<Caller_Warning>Small/fast model: before delegating, write an explicit prompt with numbered must-do steps, forbidden deviations, and concrete success criteria.</Caller_Warning>`;
-var UNSPECIFIED_LOW_CATEGORY_PROMPT_APPEND = `<Category_Context>
-You are working on tasks that don't fit specific categories but require moderate effort.
-</Category_Context>`;
-var UNSPECIFIED_LOW_CATEGORY_CALLER_GUIDANCE = `<Selection_Gate>Use only when no specialist category fits, effort is moderate, and scope stays within a few files/modules. Prefer any matching specialist category.</Selection_Gate>
-<Caller_Warning>Provide explicit must-do steps, forbidden scope, and concrete success criteria.</Caller_Warning>`;
-var UNSPECIFIED_HIGH_CATEGORY_PROMPT_APPEND = `<Category_Context>
-You are working on tasks that don't fit specific categories but require substantial effort.
-</Category_Context>`;
-var UNSPECIFIED_HIGH_CATEGORY_CALLER_GUIDANCE = `<Selection_Gate>Use only when no specialist category fits and substantial effort spans systems/modules with broad impact. Use unspecified-low for contained moderate work.</Selection_Gate>`;
-var DEEP_LOW_CATEGORY_CALLER_GUIDANCE = `<Selection_Gate>Of the two deep lanes this is the default: the child settles its decisions from what it reads. When unsure, choose deep-low; a misrouted child returns \`ESCALATE: deep-high\` after one cheap attempt, and you re-spawn the same brief as deep-high with its findings.</Selection_Gate>`;
-var DEEP_HIGH_CATEGORY_CALLER_GUIDANCE = `<Selection_Gate>Route here only when you can name the decision evidence cannot settle: a trade-off with no single right answer, a contract change crossing a package or process boundary, a mechanism with no in-repo pattern to copy, or correctness argued from invariants rather than observed in a test. Wide scope with easy decisions is deep-low or unspecified-high; reasoning as the deliverable is ultrabrain.</Selection_Gate>`;
-var GPT_FLAGSHIP_GATE_MODELS = [LATEST_MODEL_BY_FAMILY.gptAstra, "gpt-5.6-sol"];
-var DEEP_LOW_GATE_MODELS = [LATEST_MODEL_BY_FAMILY.gptSol, LATEST_MODEL_BY_FAMILY.gptSolFast, "gpt-5.6-sol-fast", "gpt-5.6-sol"];
-var DEEP_HIGH_GATE_MODEL = LATEST_MODEL_BY_FAMILY.gptAstra;
 var OPENAI_CATEGORIES = [
-  {
-    name: "ultrabrain",
-    config: { model: `chatgpt-subscription/${LATEST_MODEL_BY_FAMILY.gptAstra}`, variant: "max" },
-    description: "Use ONLY for genuinely hard, logic-heavy tasks. Give clear goals only, not step-by-step instructions.",
-    promptAppend: ULTRABRAIN_CATEGORY_PROMPT_APPEND,
-    resolvePromptAppend: resolveUltrabrainCategoryPromptAppend,
-    requiresModel: GPT_FLAGSHIP_GATE_MODELS
-  },
-  {
-    name: "deep-low",
-    config: { model: `chatgpt-subscription/${LATEST_MODEL_BY_FAMILY.gptSol}`, variant: "medium" },
-    description: "Default deep lane: one goal, one deliverable, decisions the child can settle from what it reads; preferred over deep-high for 3D graphics, computer/browser use, CAPTCHA, multimodal, backend, logic, and algorithm work. Multiple goals fan out as parallel calls.",
-    callerGuidance: DEEP_LOW_CATEGORY_CALLER_GUIDANCE,
-    promptAppend: DEEP_LOW_CATEGORY_PROMPT_APPEND,
-    resolvePromptAppend: resolveDeepLowCategoryPromptAppend,
-    requiresModel: DEEP_LOW_GATE_MODELS
-  },
-  {
-    name: "deep-high",
-    config: { model: `chatgpt-subscription/${LATEST_MODEL_BY_FAMILY.gptAstra}`, variant: "high" },
-    description: "Escalation deep lane: a goal whose central decision cannot be settled from evidence alone. Same one-goal, one-deliverable contract as deep-low.",
-    callerGuidance: DEEP_HIGH_CATEGORY_CALLER_GUIDANCE,
-    promptAppend: DEEP_HIGH_CATEGORY_PROMPT_APPEND,
-    resolvePromptAppend: resolveDeepHighCategoryPromptAppend,
-    requiresModel: DEEP_HIGH_GATE_MODEL
-  },
-  {
-    name: "quick",
-    config: { model: `chatgpt-subscription/${LATEST_MODEL_BY_FAMILY.gptLunaFast}`, variant: "low" },
-    description: "Trivial tasks - single file changes, typo fixes, simple modifications",
-    callerGuidance: QUICK_CATEGORY_CALLER_GUIDANCE,
-    promptAppend: QUICK_CATEGORY_PROMPT_APPEND
-  },
-  {
-    name: "unspecified-low",
-    config: { model: `anthropic/${LATEST_MODEL_BY_FAMILY.claudeSonnet}`, variant: "medium" },
-    description: "Tasks that don't fit other categories, low effort required",
-    callerGuidance: UNSPECIFIED_LOW_CATEGORY_CALLER_GUIDANCE,
-    promptAppend: UNSPECIFIED_LOW_CATEGORY_PROMPT_APPEND
-  },
-  {
-    name: "unspecified-high",
-    config: { model: `anthropic/${LATEST_MODEL_BY_FAMILY.claudeOpus}`, variant: "medium" },
-    description: "Tasks that don't fit other categories, high effort required",
-    callerGuidance: UNSPECIFIED_HIGH_CATEGORY_CALLER_GUIDANCE,
-    promptAppend: UNSPECIFIED_HIGH_CATEGORY_PROMPT_APPEND,
-    resolvePromptAppend: resolveUnspecifiedHighCategoryPromptAppend
-  }
+  { name: "quick", promptAppend: QUICK_CATEGORY_PROMPT_APPEND },
+  { name: "standard", promptAppend: STANDARD_CATEGORY_PROMPT_APPEND },
+  { name: "deep", promptAppend: DEEP_CATEGORY_PROMPT_APPEND },
+  { name: "ultrabrain", promptAppend: ULTRABRAIN_CATEGORY_PROMPT_APPEND }
 ];
 
 // ../omo-fork/oh-my-openagent/packages/senpi-task/src/category/builtins.ts
@@ -11614,21 +11252,6 @@ var BUILTIN_CATEGORY_DEFAULTS = [
   ...ANTHROPIC_CATEGORIES,
   ...KIMI_CATEGORIES
 ];
-var DEFAULT_CATEGORIES = Object.fromEntries(BUILTIN_CATEGORY_DEFAULTS.map((definition) => [definition.name, definition.config]));
-var CATEGORY_DESCRIPTIONS = Object.fromEntries(BUILTIN_CATEGORY_DEFAULTS.map((definition) => [definition.name, definition.description]));
-var CATEGORY_CALLER_GUIDANCE = Object.fromEntries(BUILTIN_CATEGORY_DEFAULTS.map((definition) => [definition.name, definition.callerGuidance]));
-var CATEGORY_PROMPT_APPENDS = Object.fromEntries(BUILTIN_CATEGORY_DEFAULTS.map((definition) => [definition.name, definition.promptAppend]));
-function hasRequiresModel(definition) {
-  return definition.requiresModel !== undefined;
-}
-var BUILTIN_CATEGORY_REQUIRES_MODEL = Object.fromEntries(BUILTIN_CATEGORY_DEFAULTS.filter(hasRequiresModel).map((definition) => [
-  definition.name,
-  typeof definition.requiresModel === "string" ? [definition.requiresModel] : definition.requiresModel
-]));
-var CATEGORY_PROMPT_APPEND_RESOLVERS = Object.fromEntries(BUILTIN_CATEGORY_DEFAULTS.filter(hasPromptAppendResolver).map((definition) => [definition.name, definition.resolvePromptAppend]));
-function hasPromptAppendResolver(definition) {
-  return definition.resolvePromptAppend !== undefined;
-}
 
 // ../../../../private/var/folders/63/dbh2y4bs0tg0t_7j66609fgm0000gn/T/omo-opencode2-variants-rqYzek/entry.ts
 function categoryPromptAppend(category, modelId) {
@@ -11640,6 +11263,5 @@ function categoryPromptAppend(category, modelId) {
 export {
   buildPreset,
   categoryPromptAppend,
-  isGpt6AstraModel,
   resolvePresetName
 };

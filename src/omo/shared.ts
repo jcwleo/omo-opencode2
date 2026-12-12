@@ -14,6 +14,11 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
+export function wildcardMatches(pattern: string, value: string): boolean {
+  const source = pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".")
+  return new RegExp(`^${source}$`).test(value)
+}
+
 export const omoLogger = {
   info: (message: string, meta?: unknown) => console.log(`[omo-opencode2] ${message}`, meta ?? ""),
   warn: (message: string, meta?: unknown) => console.warn(`[omo-opencode2] ${message}`, meta ?? ""),

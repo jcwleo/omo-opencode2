@@ -1,20 +1,6 @@
 #!/usr/bin/env node
-// scaffold-plan.mjs - generate the ulw-plan draft + plan skeleton deterministically.
-//
-// Zero external dependencies (node:fs/path/process/url builtins only) so it runs
-// byte-identically under `node` and `bun` on macOS, Linux, and Windows with no uv
-// bootstrap, no npm/pip install, and no POSIX-shell or python3 precondition - the
-// two things genuinely not guaranteed on native Windows across the omo harnesses.
-//
+// Create the ulw-plan draft and plan skeleton without overwriting existing work.
 // Usage:  node "<skill-root>/scripts/scaffold-plan.mjs" <slug> [--clear|--unclear] [--draft-only] [--review-required] [--reset [--force]]
-//
-// RESUME-SAFE: run it ONCE at plan generation. A plain re-run on an existing
-// ulw-plan artifact is a NO-OP success (it never overwrites your appended todos),
-// so a model resuming after compaction cannot crash the turn or clobber the plan.
-// Destructive overwrite is reserved behind --reset, and --reset refuses to discard
-// a hand-edited file unless --force is also passed.
-//
-// WRITE BOUNDARY: the planner's Write/Edit tools are gated to .omo/*.md but Bash is not, so this script self-guards its writes to the .omo/ tree.
 
 import { lstat, mkdir, writeFile, readFile, realpath } from "node:fs/promises";
 import { dirname, join, relative, resolve, isAbsolute } from "node:path";
@@ -52,14 +38,13 @@ export function parseArgs(argv) {
 	return { slug, intent, reset, force, draftOnly, reviewRequired };
 }
 
-// WRITE BOUNDARY: the planner's Write/Edit tools are gated to .omo/*.md but Bash is not, so this script self-guards its writes to the .omo/ tree.
 export function resolveSafeOmoPath(cwd, relPath) {
 	const resolved = resolve(cwd, relPath);
 	const rel = relative(cwd, resolved);
 	if (rel.startsWith("..") || isAbsolute(rel)) {
 		throw new Error(`refused: path escapes the workspace root: ${relPath}`);
 	}
-	if (!/(^|[/\\])\.omo([/\\]|$)/i.test(rel)) {
+	if (!/^\.omo[/\\]/.test(rel)) {
 		throw new Error(`refused: ulw-plan may only write under .omo/: ${relPath}`);
 	}
 	if (!resolved.toLowerCase().endsWith(".md")) {
@@ -112,16 +97,6 @@ async function assertSafeWriteParent(cwd, target) {
 	assertContainedPath(omoReal, parentReal, `refused: ulw-plan may only write under .omo/ through real paths: ${target}`);
 }
 
-async function assertSafeWriteTarget(target) {
-	const stat = await lstat(target).catch((err) => {
-		if (err && err.code === "ENOENT") return null;
-		throw err;
-	});
-	if (stat?.isSymbolicLink()) {
-		throw new Error(`refused: target is a symlink: ${target}`);
-	}
-}
-
 // A file this script previously emitted (plan skeleton or draft), used to make a
 // plain re-run a safe no-op instead of a crash or a clobber.
 export function isUlwArtifact(content) {
@@ -136,19 +111,27 @@ export function isUlwArtifact(content) {
 export async function writeGuarded(cwd, relPath, content, { reset = false, force = false } = {}) {
 	const target = resolveSafeOmoPath(cwd, relPath);
 	await assertSafeWriteParent(cwd, target);
-	await assertSafeWriteTarget(target);
-	const existing = await readFile(target, "utf8").catch(() => null);
-	if (existing && existing.trim() !== "") {
-		if (!reset) {
-			if (isUlwArtifact(existing)) return { relPath, status: "exists" };
-			throw new Error(`refused: ${relPath} exists and is not a ulw-plan artifact (pass --reset to overwrite)`);
-		}
-		if (existing.trim() !== content.trim() && !force) {
-			throw new Error(`refused: ${relPath} has edits that differ from a fresh skeleton; pass --reset --force to discard them`);
-		}
+	const stat = await lstat(target).catch((err) => {
+		if (err?.code === "ENOENT") return null;
+		throw err;
+	});
+	if (!stat) {
+		await writeFile(target, content, { encoding: "utf8", flag: "wx" });
+		return { relPath, status: "created" };
+	}
+	if (!stat.isFile()) {
+		throw new Error(`refused: target is not a regular file: ${target}`);
+	}
+	const existing = await readFile(target, "utf8");
+	if (!reset) {
+		if (isUlwArtifact(existing)) return { relPath, status: "exists" };
+		throw new Error(`refused: ${relPath} exists and is not a ulw-plan artifact; choose another slug`);
+	}
+	if (existing.trim() !== content.trim() && !force) {
+		throw new Error(`refused: ${relPath} has edits that differ from a fresh skeleton; --reset --force would discard them`);
 	}
 	await writeFile(target, content, "utf8");
-	return { relPath, status: existing ? "reset" : "created" };
+	return { relPath, status: "reset" };
 }
 
 export async function scaffold(cwd, { slug, intent, reset = false, force = false, draftOnly = false, reviewRequired = false }) {
@@ -167,10 +150,10 @@ async function main() {
 	const created = results.some((r) => r.status !== "exists");
 	process.stdout.write(
 		draftOnly
-			? `next: record intent, findings, decisions, review state, and the approval gate in the draft; create the plan only after approval.\n`
+			? `next: read the draft and record findings, decisions, review state, and any open user decisions.\n`
 			: created
-			? `next: record findings/decisions in the draft, then APPEND task batches into the "## Todos" region of the plan; fill "## TL;DR (For humans)" LAST.\n`
-			: `skeleton already present - left untouched. APPEND task batches into the "## Todos" region; the human "## TL;DR (For humans)" stays on top.\n`,
+			? `next: fill the plan sections, replace the sample task in "## Todos", and write the human TL;DR last.\n`
+			: `existing artifacts left untouched; read them before resuming.\n`,
 	);
 }
 

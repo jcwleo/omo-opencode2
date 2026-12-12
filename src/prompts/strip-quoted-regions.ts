@@ -20,6 +20,8 @@ const URL_SPAN = /(?<![a-z0-9+.-])[a-z][a-z0-9+.-]*:\/\/[^\s<>"'`]+/gi
 // does, because what follows is the request ("Do not use tmux, but ulw the fix").
 const NEGATED_INVOCATION =
   /\b(?:do\s+not|don['\u2019]t|dont|never)\s+(?:load|use|run|invoke|start|trigger|arm|enable)\b[^.;:!?\n]*?(?=[.;:!?\n]|\s(?:but|then|instead|however)\b|\s[\u2014\u2013-]\s|$)/gi
+const ULW_NAME = /\b(?:ultrawork|ulw(?:[ -]*(?:plan|research|execute|loop|mass))?)\b/gi
+const KOREAN_OPT_OUT = /^(?:[은는을를]|으?로)?\s*(?:모드[은는을를]?\s*)?(?:(?:사용|실행|적용|활성화|호출)\s*)?(?:말고|없이|빼고|제외|끄고|꺼|(?:쓰|하|켜)지\s*(?:마|말)|안\s*(?:쓰|써|사용|켜|해|하))/
 
 // A keyword glued to a preceding identifier segment (`mass-ulw`, `senpi-ulw-loop`, `.omo/ulw/`, `v1.ulw`)
 // names something else; so does one that opens a path (`ulw-execute/ledger.jsonl`).
@@ -57,7 +59,9 @@ export function stripQuotedSpans(text: string): string {
 }
 
 export function maskNegatedInvocations(text: string): string {
-  return text.replace(NEGATED_INVOCATION, mask)
+  return text.replace(NEGATED_INVOCATION, mask).replace(ULW_NAME, (name: string, offset: number, source: string) =>
+    KOREAN_OPT_OUT.test(source.slice(offset + name.length)) ? mask(name) : name,
+  )
 }
 
 export function stripQuotedRegions(text: string): string {
