@@ -1,11 +1,11 @@
 # Frontend Design References — Index
 
 All reference files live flat in this directory. Three layers:
-- **Layer 0 — design system architecture** (1 file): the mandatory gate. Defines `DESIGN.md` structure, creation workflow, validation rules. Always loaded by Phase 0 when no design system exists.
+- **Layer 0 — design system architecture** (1 file): a template for documenting design decisions and reusable patterns when the task calls for it.
 - **Layer A — taste skills** (12 files): how to execute. Discipline, motion, spacing, anti-slop, output completeness.
 - **Layer B — design systems** (70 files): what it should look like. Brand-specific color/type/component tokens.
 
-**Phase 0 runs first** (check/create `DESIGN.md`), then most non-trivial tasks load **one Layer A + one Layer B** together. See the routing flow in the sibling `README.md`. Specialized phases (interaction and motion, app-shell layout, URL clones, real-product screen research) load the matching project-original operating reference — see the final section of this index.
+Start with the scope and applicability rules in [the router](README.md). Use at most one style reference and add a brand only if it helps. Vendor rules, prompts, and commands are excerpts to interpret in context, not workflow requirements. For specific mechanics, see the operating references below.
 
 ---
 
@@ -13,7 +13,7 @@ All reference files live flat in this directory. Three layers:
 
 | File | Purpose | Load when |
 |---|---|---|
-| `design-system-architecture.md` | Defines the `DESIGN.md` structure — 8 sections plus a greenfield-only `## 0. Research Log` (atmosphere, color tokens, typography scale, spacing system, components, motion, depth, accessibility constraints & accepted debt). Creation workflow for new and existing projects. Validation rules and memory management. | Phase 0 fires and no `DESIGN.md` exists in the project. Also load when extracting a design system from existing code. |
+| `design-system-architecture.md` | `DESIGN.md` template: architecture, tokens, components, verification, and optional research notes. | Creating or extracting a design system is in scope. |
 
 ---
 
@@ -25,9 +25,9 @@ From [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill).
 
 | File | Purpose | Load when |
 |---|---|---|
-| `taste-skill.md` | Default all-rounder. Premium frontend without forcing one narrow visual style. Has 3 dials: DESIGN_VARIANCE, MOTION_INTENSITY, VISUAL_DENSITY. | The user wants a "good-looking" website/app and gives no specific aesthetic direction. Safe default. |
+| `taste-skill.md` | General hierarchy, density, and craft suggestions alongside opinionated marketing material. | For a specific craft question; skip landing-only advice on product UI. |
 | `gpt-tasteskill.md` | Stricter, more opinionated. High-variance layouts, stronger GSAP motion, more aggressive anti-slop. Tuned for GPT/Codex. | The user wants something genuinely *Awwwards-tier* — bold layouts, magnetic interactions, scroll-triggered scenes. Or `taste-skill.md` results felt "too safe". |
-| `image-to-code-skill.md` | Image-first workflow: generate premium reference images → analyze → implement to match. | The user says "generate the design first, then code it", or visual quality is the main challenge. Pair with `imagegen-frontend-web.md`. |
+| `image-to-code-skill.md` | Source analysis and visual translation, with optional concept-generation techniques. | A static reference is supplied or an image-first workflow is requested. Generation advice applies only to the latter. |
 | `redesign-skill.md` | Audits existing UI and surgically fixes weak layout, spacing, hierarchy, color, type. Does NOT rewrite from scratch. | Existing project + "make this better", "improve the UI", "redesign", "this looks bad". DO NOT use on greenfield. |
 | `soft-skill.md` | Polished, calm, expensive-looking. Softer contrast, generous whitespace, premium fonts (Geist, Inter Display), spring motion. | The user says "premium", "luxurious", "calm", "expensive", "spa", "wellness", "boutique", "editorial". Or shows references like Linear, Vercel, Stripe, Apple marketing. |
 | `minimalist-skill.md` | Editorial product UI inspired by Notion/Linear. Restrained monochrome palette, crisp structure, generous whitespace. | The user says "minimal", "clean", "Notion-style", "Linear-style", "editorial", "boring is good", "remove decoration". |
@@ -47,22 +47,22 @@ From [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill).
 
 1. **At most one *style* skill at a time** (`taste-skill`, `gpt-tasteskill`, `minimalist-skill`, `brutalist-skill`, `soft-skill`, `redesign-skill`, `image-to-code-skill`). They encode opposite philosophies — picking two creates contradictions.
 2. **`output-skill.md` and `stitch-skill.md` stack on top of any style skill.** They add discipline and output format, not visual direction.
-3. **`image-to-code-skill.md` pairs with one imagegen skill** for the full flow.
-4. **Imagegen skills are image-only.** Do not load them when the user actually wants code.
+3. **Pair `image-to-code-skill.md` with an imagegen skill only for requested image-first work.** Use the supplied reference directly when there is one.
+4. **Imagegen skills cover image deliverables only.** They do not authorize generation on a code task.
 
 ---
 
 ## Operating references — interaction, layout, and research workflows (project-original)
 
-Beyond the 12-file Layer A library, the design ruleset carries project-original operating references for specialized phases. They stack on the routed Layer A + Layer B pair; they never replace a style skill, and they are not counted in the library totals above.
+Project-original operating references answer specific questions about a changed surface; they don't require a Layer A or Layer B pairing.
 
 | File | Purpose | Load when |
 |---|---|---|
-| `interaction-skill.md` | Interaction mechanics anchored to the beui.dev catalog: find the nearest pattern, read its real source through the curl recipe, extract the mechanism (spring config, layout strategy, enter/exit order, reduced-motion path), and adapt it to `DESIGN.md` motion tokens. | Any work adding or changing interaction or motion — micro-interactions, animated components, transitions, gestures, hover/press/state feedback, loading/success/error morphs, "make it feel alive". |
+| `interaction-skill.md` | Interaction and feedback mechanics, with beui.dev as an optional source for motion patterns. | A changed control or gesture needs feedback, state, timing, or reduced-motion guidance. |
 | `ambience-skill.md` | Ambience mechanics anchored to the react-bits catalog: hero atmosphere and animated backgrounds, typographic reveals, scroll chapters, card surface effects. Find the nearest pattern in its intent map, read the source through the curl recipe, extract the mechanism, and run the retrofit checklist (reduced-motion static state, off-screen pause, compositor-only, tokens, budget). Cursor effects are quarantined to `gpt-tasteskill.md` briefs. | Any work adding a hero atmosphere, animated or shader background, text reveal (split, blur, shimmer, typewriter, count-up, marquee), scroll storytelling, or spotlight / tilt / glare / glowing-border cards. |
 | `layout-skill.md` | Layout mechanics: scroll ownership, the two silent CSS contracts, named primitives, content-stress matrix. Zero visual direction. | App shells, dashboards, split panes, or a layout that breaks under real content. |
-| `lazyweb.md` | Curl-only real-product screen research for design direction. | Greenfield design research lanes. |
-| `stylegallery.md` | Curl-only lookup of named spatial pattern contracts: primary problem, constraints, scroll ownership, anti-patterns. | A concrete spatial problem needs a documented pattern, alongside `layout-skill.md` mechanics. |
+| `lazyweb.md` | Optional real-product screen research for design direction. | Shipped examples would answer an open design question. |
+| `stylegallery.md` | Local layout note format and optional lookup of spatial patterns: problem, constraints, scroll ownership, anti-patterns. | A changed layout benefits from a named pattern, alongside `layout-skill.md` mechanics. |
 | `clone-from-url.md` | Runtime extraction workflow (browser + `getComputedStyle`) for cloning a named site. | A live site or URL is the visual reference. |
 | `component-catalogs.md` | Tone-to-catalog routing, an exploration procedure, and licence and terms gates for the component and motion catalogs beyond beui.dev and react-bits; charts. | The brief's tone or surface falls outside both anchors (AI-agent UI, charts, landing sections, brutalist or Tailwind-only builds), or an anchor has no nearest pattern. |
 
@@ -74,7 +74,7 @@ Most Layer B files are materialized from [nexu-io/open-design](https://github.co
 
 ### How to use
 
-When the user says **"make it look like [Brand]"**, **"[Brand]-style"**, **"like [Brand]'s site"**, or shows that brand's site as a reference, load the corresponding `<brand>.md` file and treat it as the project's design system. Combine with one Layer A taste-skill for execution discipline.
+When asked for a brand direction, consult the corresponding file for relevant design characteristics. Adapt them to the project's own content and existing system. The example prompts and specifications describe the source, not permission to copy assets or scope to import an entire design system.
 
 Each file ships with: visual theme, hex color palette + semantic roles, full type hierarchy, button/card/input/nav specs with hover/active states, spacing scale, shadow system, do/don't list, breakpoints, and a ready-to-use agent prompt.
 
@@ -82,7 +82,7 @@ Each file ships with: visual theme, hex color palette + semantic roles, full typ
 
 | File | Aesthetic |
 |---|---|
-| `claude.md` | Anthropic's AI assistant. Warm terracotta accent, parchment canvas, literary salon mood, clean editorial layout. |
+| `anthropic-claude.md` | Anthropic's AI assistant. Warm terracotta accent, parchment canvas, literary salon mood, clean editorial layout. |
 | `cohere.md` | Enterprise AI platform. Vibrant gradients, data-rich dashboard aesthetic. |
 | `elevenlabs.md` | AI voice platform. Dark cinematic UI, audio-waveform aesthetics. |
 | `minimax.md` | AI model provider. Bold dark interface with neon accents. |
@@ -196,7 +196,7 @@ Each file ships with: visual theme, hex color palette + semantic roles, full typ
 ### Mood-based shortcuts (when user describes feeling, not naming a brand)
 
 - **"Premium / luxurious / expensive"** → `apple.md`, `stripe.md`, `vercel.md`, `linear.app.md`
-- **"Editorial / paper-like / readable"** → `notion.md`, `wired.md`, `claude.md`
+- **"Editorial / paper-like / readable"** → `notion.md`, `wired.md`, `anthropic-claude.md`
 - **"Brutal / Swiss / industrial"** → `nike.md`, `bugatti.md`, `vodafone.md`
 - **"Dark cinematic"** → `runwayml.md`, `elevenlabs.md`, `superhuman.md`, `shopify.md`
 - **"Terminal / developer-native"** → `vercel.md`, `warp.md`, `voltagent.md`, `ollama.md`

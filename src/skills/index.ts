@@ -29,7 +29,7 @@ export async function loadSkills(root: string = SKILLS_ROOT): Promise<Skill.Info
     if (!(await file.exists())) continue
     const { name, description, body } = readFrontmatter(path, await file.text())
     skills.push({
-      id: Skill.ID.make(entry.name),
+      id: Skill.ID.make(name ?? entry.name),
       name: Skill.Name.make(name ?? entry.name),
       ...(description === undefined ? {} : { description }),
       path: Skill.Info.fields.path.make(path),

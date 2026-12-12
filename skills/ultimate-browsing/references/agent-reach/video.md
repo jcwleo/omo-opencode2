@@ -2,6 +2,9 @@
 
 YouTube、B站、小宇宙播客的字幕和转录。
 
+使用已配置的工具处理公开内容。将 `TASK_TMP` 指向为本次任务新建的专用目录，
+用完只清理该目录。
+
 ## YouTube (yt-dlp)
 
 ### 获取视频元数据
@@ -14,10 +17,10 @@ yt-dlp --dump-json "URL"
 
 ```bash
 # 下载字幕 (不下载视频)
-yt-dlp --write-sub --write-auto-sub --sub-lang "zh-Hans,zh,en" --skip-download -o "/tmp/%(id)s" "URL"
+yt-dlp --write-sub --write-auto-sub --sub-lang "zh-Hans,zh,en" --skip-download -o "$TASK_TMP/%(id)s" "URL"
 
 # 然后读取 .vtt 文件
-cat /tmp/VIDEO_ID.*.vtt
+cat "$TASK_TMP"/VIDEO_ID.*.vtt
 ```
 
 ### 获取评论
@@ -26,7 +29,7 @@ cat /tmp/VIDEO_ID.*.vtt
 # 提取评论（best-effort，不保证完整）
 yt-dlp --write-comments --skip-download --write-info-json \
   --extractor-args "youtube:max_comments=20" \
-  -o "/tmp/%(id)s" "URL"
+  -o "$TASK_TMP/%(id)s" "URL"
 # 评论在 .info.json 的 comments 字段中
 ```
 
@@ -50,7 +53,7 @@ yt-dlp --dump-json "https://www.bilibili.com/video/BVxxx"
 ### 字幕 (yt-dlp)
 
 ```bash
-yt-dlp --write-sub --write-auto-sub --sub-lang "zh-Hans,zh,en" --convert-subs vtt --skip-download -o "/tmp/%(id)s" "URL"
+yt-dlp --write-sub --write-auto-sub --sub-lang "zh-Hans,zh,en" --convert-subs vtt --skip-download -o "$TASK_TMP/%(id)s" "URL"
 ```
 
 ### 搜索/热门/排行 (bili-cli)
@@ -66,44 +69,17 @@ bili hot -n 10
 bili rank -n 10
 ```
 
-> **412 风控**: 海外 IP 必须提供 Cookie（`--cookies-from-browser chrome` 或 `--cookies /path/to/cookies.txt`），国内 IP 一般不受影响。
-> **安装 bili-cli**: `pipx install bilibili-cli`，然后 `bili login` 扫码登录。
+> 仅在工具已配置并支持公开访问时使用。遇到 412 或登录要求就停止。
 
 ## 小宇宙播客 / Xiaoyuzhou Podcast
 
 ### 转录单集播客
 
-```bash
-# 输出 Markdown 文件到 /tmp/ (transcribe via the agent-reach xiaoyuzhou tool)
-agent-reach run xiaoyuzhou transcribe "https://www.xiaoyuzhoufm.com/episode/EPISODE_ID"
-```
-
-### 前置要求
-
-1. **ffmpeg**: `brew install ffmpeg`
-2. **Groq API Key** (免费): https://console.groq.com/keys
-3. **配置 Key**: `agent-reach configure groq-key YOUR_KEY`
-4. **首次运行**: `agent-reach install --env=auto` 安装工具
-
-### 检查状态
-
-```bash
-agent-reach doctor
-```
-
-> 输出 Markdown 文件默认保存到 `/tmp/`。
+只使用当前会话已配置的转录工具。缺少工具或认证时报告限制；不安装、不索取密钥。
 
 ## 抖音视频解析
 
-```bash
-# 解析视频信息
-mcporter call 'douyin.parse_douyin_video_info(share_link: "https://v.douyin.com/xxx/")'
-
-# 获取无水印下载链接
-mcporter call 'douyin.get_douyin_download_link(share_link: "https://v.douyin.com/xxx/")'
-```
-
-> 详见 [social.md](social.md#抖音--douyin)
+参见 [公开社交媒体读取指南](social.md)。
 
 ## 选择指南
 
@@ -111,5 +87,5 @@ mcporter call 'douyin.get_douyin_download_link(share_link: "https://v.douyin.com
 |-----|---------|
 | YouTube 字幕 | yt-dlp |
 | B站字幕 | yt-dlp |
-| 播客转录 | 小宇宙 transcribe.sh |
-| 抖音视频解析 | douyin MCP |
+| 播客转录 | 已配置的转录服务 |
+| 抖音视频解析 | 已配置的公开读取器 |

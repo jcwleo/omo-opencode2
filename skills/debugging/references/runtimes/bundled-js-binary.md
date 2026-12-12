@@ -28,12 +28,12 @@ If yes → **stop following `native-binary.md` and follow this**. Triage and dyn
   [1] Triage           →  identify the bundler (Bun? pkg? Deno? Electron? PyInstaller?)
   [2] Locate the bundle → find where the embedded source archive starts
   [3] Extract           → dump source to disk so you can grep / read it
-  [4] Source-level static analysis (rg + Read, NOT Ghidra)
+  [4] Source-level static analysis (grep + read)
   [5] Runtime verification → debug logs, --inspect, partial-evidence patterns
   [6] Fix / report
 ```
 
-Step 3 is the unlock — once you have plaintext source on disk, the rest is normal codebase exploration.
+Keep any generated files in a private task-owned scratch directory. In the examples, `$scratch` means that directory. Omit extraction if reading a small, known region is enough.
 
 ---
 
@@ -124,9 +124,7 @@ Most Electron apps ship `app.asar` next to the binary, not embedded inside. Extr
 ```bash
 # macOS layout
 ls -la /Applications/MyApp.app/Contents/Resources/app.asar
-npx @electron/asar extract app.asar ./extracted/
-# or older:
-npx asar extract app.asar ./extracted/
+asar extract app.asar "$scratch/extracted"
 ```
 
 For single-file builds where the asar is embedded inside the executable, **do not pattern-match arbitrary 4-byte sequences** (the asar format starts with a Pickle-encoded uint32 header size + JSON metadata, and the same bytes appear elsewhere in any binary). Instead, use a Pickle-aware extractor that validates the JSON header before claiming a match — the `asar` npm package's programmatic `extractAll()` API does this. Carve the asar bytes by scanning for a candidate Pickle header (4-byte size + 4-byte payload size + `{"files":` prefix), validate the JSON parses, then feed the carved buffer to `extractAll()`.
@@ -147,7 +145,7 @@ If `pyinstxtractor` cannot read the archive (e.g. non-standard PyInstaller versi
 
 ---
 
-## [3] Extract source to disk — DO NOT skip this
+## [3] Extract source when useful
 
 **The single biggest mistake** with bundled-JS reverse engineering is trying to read the source out of `strings` output or `xxd` dumps. You will lose data. See "Gotchas" below.
 
@@ -204,8 +202,7 @@ Use `pyinstxtractor` then `uncompyle6` / `decompyle3` on the `.pyc` files.
 ### For Electron .asar
 
 ```bash
-npx asar extract app.asar ./extracted/
-# Now ./extracted/ has a normal node_modules + your source layout
+asar extract app.asar "$scratch/extracted"
 ```
 
 ### For Deno compile
@@ -214,7 +211,7 @@ Use the `eszip` Rust crate or the `@deno/eszip` JS port to walk the archive afte
 
 ---
 
-## [4] Source-level static analysis — `rg` + `Read`, not Ghidra
+## [4] Source-level static analysis
 
 Once you have the source on disk, treat it as a normal codebase:
 
@@ -222,11 +219,8 @@ Once you have the source on disk, treat it as a normal codebase:
 # Find function definitions
 rg -n "^function |^const \w+ = (function|\(.*\) =>)" extracted-bundle.js | head
 
-# Find specific behavior
-rg -n "claude-opus-4-7|reasoning_effort|api_key" extracted-bundle.js
-
-# Resolve minified identifiers — they show up as `var XYZ="value"`
-rg -aoP 'var \w+="[^"]+"' extracted-bundle.js | head -50
+# Locate a relevant field without printing the entire minified line
+rg -no 'reasoning_effort' extracted-bundle.js | head
 ```
 
 For minified bundles, use a template-literal-aware parser to extract specific functions or template strings. Example skeleton:
@@ -278,7 +272,7 @@ Bun's inspector takes `--inspect[=<host>:<port>[/<prefix>]]` on the command line
 ```bash
 # Default port (6499) auto-prefix
 ./target --inspect
-# → ws://localhost:6499/<auto-prefix>  (paste into https://debug.bun.sh)
+# Keep the inspector URL private and use an approved isolated client.
 
 # Explicit host:port[/prefix]
 ./target --inspect=localhost:9229/dbg
@@ -286,21 +280,7 @@ Bun's inspector takes `--inspect[=<host>:<port>[/<prefix>]]` on the command line
 BUN_INSPECT=localhost:9229/dbg ./target
 ```
 
-**For HTTP request tracing without an interactive debugger** (highest-value Bun-specific runtime evidence):
-
-```bash
-# Print every fetch() / node:http request as a curl command + full headers/body
-BUN_CONFIG_VERBOSE_FETCH=curl ./target ...
-
-# Or just print the request/response without curl-format
-BUN_CONFIG_VERBOSE_FETCH=true ./target ...
-```
-
-Plus generic env-var-based debug logging if the app supports it:
-
-```bash
-APP_DEBUG=1 APP_LOG_LEVEL=debug APP_LOG_FILE=/tmp/trace.log ./target
-```
+For HTTP behavior, use a synthetic local fixture and limited status or timing fields. Avoid verbose fetch output and full request or response logs.
 
 ### Node SEA / pkg / nexe
 ```bash
@@ -310,17 +290,14 @@ APP_DEBUG=1 APP_LOG_LEVEL=debug APP_LOG_FILE=/tmp/trace.log ./target
 ```
 
 ### Electron
-```bash
-./target.app/Contents/MacOS/target --inspect=9229 --remote-debugging-port=9223
-# Renderer process is at chrome://inspect, main process via the inspector port
-```
+Inspect the main and renderer processes separately on an isolated test instance, not the user's installed app session or profile.
 
 ### When you cannot make a real call
 The target's API may require credentials, network access, or paid quota you don't have. **You are not stuck** — see [methodology/partial-runtime-evidence.md](../methodology/partial-runtime-evidence.md) for the fallback patterns.
 
 ---
 
-## ⚠️ Gotchas — read these before extracting
+## Extraction gotchas
 
 ### G1. `strings -n N` silently drops short identifier interpolations
 
@@ -336,21 +313,13 @@ strings:   <INSTRUCTIONS>\n</INSTRUCTIONS>      ← ${x} is gone, no warning
 A consumer reading the strings output would conclude the template is empty.
 
 **Mitigation**:
-1. Use `strings` only for **fingerprinting** (Phase 1 triage), never as the source of extracted text.
+1. Use `strings` only for fingerprinting, never as the source of extracted text.
 2. For actual extraction, **read the binary as bytes** with `python3 -c "open('./target','rb').read()"` and grep / parse from there.
 3. If you must use `strings`, try `strings -n 1 -t x ./target` and post-filter — but byte-level reads are still more reliable.
 
 ### G2. Stale cached binary ≠ latest features
 
-Bundled-app installers often check a remote version and skip download if a cached binary exists. If you reverse-engineered an old version and the user reports behavior you don't see in the source, **re-run the installer** (or fetch the version manifest manually) before assuming the source is current.
-
-```bash
-# Example pattern - varies by tool
-curl -fsSL https://example.com/install.sh | head -50  # find version-fetch URL
-curl -fsSL https://static.example.com/cli/cli-version.txt
-./your-tool --version
-# Compare. If different, re-install.
-```
+Check the inspected artifact's build identity against the user's reported version before attributing behavior to it. Report a mismatch rather than rerunning installers or clearing caches.
 
 ### G3. APFS / NTFS case-insensitivity silently overwrites files
 
@@ -373,7 +342,7 @@ Bundled apps strip source maps for production. Variable names are minified to `T
 
 ### G6. The "extract" file is not legally redistributable
 
-If reverse-engineering proprietary software, the extracted source is the vendor's IP. Use it for understanding behavior, **never commit it to git**, never post snippets in public issues. Cleanup your `extracted-bundle.js` files in Phase 9.
+Keep extracted proprietary source private and out of git and public reports. Store it only in task-owned scratch paths.
 
 ---
 
@@ -389,24 +358,9 @@ If reverse-engineering proprietary software, the extracted source is the vendor'
 
 ---
 
-## Phase 9 cleanup specifics for bundled-JS work
+## Cleanup
 
-```bash
-# Remove extracted bundles — they may contain proprietary source
-rm -f /tmp/extracted-bundle.js /tmp/extracted-*.js
-rm -rf /tmp/asar-extracted/
-rm -rf /tmp/_MEI*
-
-# Remove strings dumps
-rm -f /tmp/*-strings.txt /tmp/*-strings-v*.txt
-
-# Remove Python helper scripts created for parsing
-rm -f /tmp/extract_bundled_js.py /tmp/parse_template.py
-
-# Verify the extraction directory is gone (if you used a workspace dir)
-ls /Users/$USER/local-workspaces/*-extracted/ 2>/dev/null
-# rm -rf only after journal review confirms nothing important is there
-```
+Use already-available extractors and a private scratch directory for outputs. Follow [owned cleanup](../methodology/09-cleanup.md) for extracted files and temporary helpers. Do not touch shared extraction roots or other runs' outputs.
 
 ---
 

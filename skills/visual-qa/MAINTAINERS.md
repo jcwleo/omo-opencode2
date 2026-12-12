@@ -10,8 +10,8 @@ The visual-QA skill's executable core: a zero-dependency Node CLI that produces 
 
 ```
 visual-qa/
-├── SKILL.md                      # reviewer workflow (dual oracle, evidence gates) — the prose contract
-├── references/browser-setup.md
+├── SKILL.md                      # risk-based review and evidence
+├── references/                   # browser setup and inspection checklist
 └── scripts/
     ├── visual-qa.mjs             # SHIPPED RUNTIME: bun-build bundle of cli.ts (+ embedded modules)
     ├── cli.ts                    # development source; dispatches image-diff / tui-check
@@ -20,8 +20,7 @@ visual-qa/
     ├── east-asian-width.ts       # charWidth / stringWidth — CJK-aware width math
     ├── ansi.ts                   # ANSI escape stripping (width must be escape-aware)
     ├── png-decode.ts / png-crc.ts / png-synth.ts   # stdlib PNG codec (no deps)
-    ├── types.ts
-    └── *.test.ts                 # co-located bun tests for every module above
+    └── types.ts
 ```
 
 ## BUNDLE/SOURCE DUALITY
@@ -37,7 +36,6 @@ visual-qa/
 
 - Zero runtime dependencies — PNG decode/synthesis and ANSI handling are hand-rolled in `scripts/`; keep it that way (the bundle must stay require-free apart from `node:` builtins).
 - Width is never `String.length`: CJK wide characters and ANSI escapes are accounted for before any column math.
-- Tests are co-located `bun test scripts/*.test.ts`, given/when/then style per repo convention.
 
 ## ANTI-PATTERNS
 
@@ -49,10 +47,9 @@ visual-qa/
 ## COMMANDS
 
 ```bash
-# from packages/shared-skills/skills/visual-qa/
+# from skills/visual-qa/
 node scripts/visual-qa.mjs image-diff <reference.png> <actual.png>
 node scripts/visual-qa.mjs tui-check <capture.txt> --cols 80
-bun test scripts/*.test.ts
 ```
 
-- Parent: [`packages/shared-skills/AGENTS.md`](../../AGENTS.md).
+- This is maintenance documentation for the bundled CLI, not an agent instruction file.

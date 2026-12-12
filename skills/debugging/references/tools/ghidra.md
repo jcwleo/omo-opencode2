@@ -8,30 +8,14 @@ Ghidra is the NSA's open-source reverse-engineering suite. Its defining feature 
 
 ---
 
-## Install
-
-```bash
-# macOS
-brew install --cask ghidra
-# OR download the release ZIP from the repo and ./ghidraRun
-
-# Linux
-# Download from https://github.com/NationalSecurityAgency/ghidra/releases
-# Requires JDK 21+
-./ghidraRun
-
-# Dependency
-java -version    # must be 21+
-```
-
-Ghidra is a Java Swing app. Looks dated, works well.
+Use an existing Ghidra installation or report the missing tool.
 
 ---
 
 ## First-time workflow (memorize this — it's not obvious)
 
 1. **Start Ghidra**: `ghidraRun`
-2. **Create a project**: File → New Project → Non-Shared → name it `debug-<binary-name>` (journal this path so you can rm it at Phase 9 if disposable).
+2. **Create a project**: File → New Project → Non-Shared → choose a unique name in task-owned scratch space.
 3. **Import the binary**: File → Import File → pick your target. Accept default format detection.
 4. **Double-click the imported binary** in the project listing. Ghidra asks to analyze it — say **yes**, accept defaults for the first pass. This takes anywhere from seconds (small binary) to tens of minutes (large binary).
 5. **Once analysis completes**, you're in the CodeBrowser view.
@@ -126,10 +110,10 @@ Decompiler: does the function return early / jump to error handler when some fla
   If the check is absent, that's the bug.
 ```
 
-### Looking for hardcoded URLs / keys / paths
+### Looking for hardcoded paths
 
 ```
-Search → For Strings → filter `http:` / `https:` / `/etc/` / `bearer ` / `api_key`
+Search → For Strings → filter for a known non-sensitive path marker
 ```
 
 ### Looking for dispatch / plugin loading
@@ -166,18 +150,18 @@ The community has a large collection: https://github.com/NationalSecurityAgency/
 
 ## Bookmarks + Notes
 
-Ghidra has built-in bookmarks and comments. Use them as your journal inside the project:
+Ghidra bookmarks and comments can annotate evidence inside the scratch project:
 
 - Right-click an address → `Set Bookmark` → tag as `Note`. Attach a description.
 - Right-click → `Comments → Set EOL Comment` (shows up inline in decompiler).
 
-Treat these as part of the journal. If you end up promoting this Ghidra project (keeping it after the debug session), the comments become durable documentation.
+Keep requested evidence and avoid storing private values in project notes.
 
 ---
 
 ## Gotchas
 
-- **Large binaries need more Java heap.** Edit `support/launch.properties` and bump `VMARGS=-Xmx8G` (default is often 2G, too small).
+- **Large binaries can exhaust the Java heap.** Narrow the analysis first; don't edit shared installation settings automatically.
 - **Save often.** Ghidra's autosave is not instant; a crash loses uncommitted analysis.
 - **Decompiler has timeouts.** For complex functions it may give up and print `/* WARNING: ... */`. Increase timeout in `Edit → Tool Options → Decompiler`.
 - **Archs beyond x86/ARM/MIPS** sometimes need Sleigh processor module tweaks. Rare but possible.
@@ -196,17 +180,6 @@ Ghidra is the right tool when you need to **read the logic** of a binary you don
 
 ---
 
-## Phase 9 cleanup specifics
+## Cleanup
 
-```bash
-# If you created a scratch project just for this debug session, journal path and remove:
-# (the journal should have the exact path)
-# Example:
-ls ~/ghidra-projects/ 2>/dev/null
-# rm -rf ~/ghidra-projects/debug-<binary-name>
-
-# If you promoted the project (kept it), it's not cleanup — note it in the final summary to the user
-
-# Kill any running Ghidra headless processes
-pkill -f 'analyzeHeadless' || true
-```
+Close the project and follow [owned cleanup](../methodology/09-cleanup.md) for your exact scratch project path and any headless analyzer you started.

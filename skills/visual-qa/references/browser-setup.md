@@ -1,6 +1,6 @@
 # Browser setup (Web capture)
 
-Capture with omowright from a Bun script run with `shell`. The library is staged inside the `browser` skill;
+Capture with omowright from a Bun script run with `shell`. The library is staged inside the `omo-browser` skill;
 load it once per session:
 
 ```js
@@ -11,26 +11,25 @@ const { omowright } = await loadOmowright()
 ## Owned engine (default for QA) - the capture matrix
 
 A browser your code launches, with a task-owned profile, pinned viewport and no user state.
-`connectPipe` opens no listening port and reaps the process on `close()`. One loop produces the
-whole matrix the skill requires: phone (true mobile emulation) and desktop, light and dark, top
-and scrolled-to-end, plus the reduced-motion variant for motion frames. `page.screenshot()` is a
+`connectPipe` opens no listening port and reaps the process on `close()`. This example covers a
+full matrix. Select only the affected cases for a focused check. `page.screenshot()` is a
 PNG of the page itself, so no browser chrome can appear in it.
 
 ```js
 // Bun script run with `shell`; urls and outDir belong to this QA run.
 const { mkdtempSync, rmSync } = await import("node:fs")
 const profile = mkdtempSync(`${(await import("node:os")).tmpdir()}/visual-qa-`)
-const browser = await omowright.connectPipe({
-  browserPath: chromeBinary,                      // installed Chrome, Chromium, CloakBrowser or chrome-headless-shell
-  browserArgs: ["--headless", "--no-first-run", `--user-data-dir=${profile}`],
-  storageRoot: profile,
-})
 const media = (page, sid, scheme, motion) => page.cdp.send("Emulation.setEmulatedMedia", {
   features: [{ name: "prefers-color-scheme", value: scheme }, { name: "prefers-reduced-motion", value: motion }],
 }, sid)
-let page
+let browser
 try {
-  page = await browser.newTab("about:blank")
+  browser = await omowright.connectPipe({
+    browserPath: chromeBinary,
+    browserArgs: ["--headless", "--no-first-run", `--user-data-dir=${profile}`],
+    storageRoot: profile,
+  })
+  const page = await browser.newTab("about:blank")
   const sid = await page.resolveSessionId()
   for (const [route, url] of Object.entries(urls)) {
     for (const device of ["iphone-14", "desktop-1440"]) {        // 390 @ DPR 3, mobile + touch (overlay scrollbars); 1440 @ DPR 1. Add { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false, hasTouch: false } for page layouts.
@@ -44,27 +43,27 @@ try {
       }
     }
   }
-  // Motion frames: drive the state (hover/press/open), then capture rest, ~100 ms and settled; repeat under
-  // media(page, sid, scheme, "reduce") for the reduced-motion pass.
+  // For motion checks, use the animation's state to compare frames and test reduced motion.
 } finally {
-  if (page) await omowright.emulate(page, null)
-  await browser.close()
-  rmSync(profile, { recursive: true, force: true })
+  try {
+    await browser?.close()
+  } finally {
+    rmSync(profile, { recursive: true, force: true })
+  }
 }
 ```
 
 Chrome must already be installed; report an absent executable rather than downloading a managed
-browser. For bot-scored or WAF targets use `connectCloakProfile({ profileDir })` (CloakBrowser
-with a pinned fingerprint seed) — the `browser` skill's `references/owned-engine/README.md`
-covers it.
+browser. If access is blocked, report the gap and ask for an authorized test surface.
 
 ## Attached engine (authenticated pages)
 
-When the capture needs the user's login, drive the browser they are signed into instead of
-cloning its profile:
+When the capture needs the user's login, follow the [omo-browser skill](../../browser/SKILL.md).
+Get permission for the specific site, account, tab and actions before checking connections.
+Use the selected existing connection and a task-owned tab, never a copy of their profile:
 
 ```js
-const session = await omowright.connectBrowserSkill({ name: "visual-qa capture", focused: false })
+const session = await omowright.connectBrowserSkill({ name: "visual-qa capture", focused: false, browser: approvedInstanceId })
 try {
   await session.navigate(url, { waitUntil: "load" })
   await session.resize(1440, 900)                                 // desktop column of the matrix
@@ -72,20 +71,18 @@ try {
   await session.emulate({ overrides: { width: 390, mobile: true } })  // phone column; `off: true` restores
   await Bun.write(`${outDir}/${route}-390-top.png`, (await session.screenshot()).buffer)
 } finally {
-  await session.emulate({ off: true })
-  await session.stop()
+  try {
+    await session.emulate({ off: true })
+  } finally {
+    await session.stop()
+  }
 }
 ```
 
-The attached engine follows the signed-in browser's own colour scheme; switch the OS or browser
-theme between the light and dark passes, and record which theme each file carries.
-
-NEVER launch anything against, or clear cookies/cache/site data from, the user's live profile;
-the attached engine is the only sanctioned way to a signed-in page. If no extension is connected,
-run the `browser` skill's `scripts/browser-install.mjs` for the browser the user actually uses
-(from memory, or its detection; on `needsChoice` ask them and pass `--browser=<id>`), relay its
-one human step, and wait — do
-not fall back to the owned engine for an authenticated criterion.
+Record the actual theme; do not change the user's OS or browser settings for a capture.
+Never clear cookies, cache or site data. Stop at login, OTP, CAPTCHA or refusal. If no
+extension is connected, explain the [missing prerequisite](../../browser/references/install.md).
+Do not substitute an anonymous capture for an authenticated criterion.
 
 ## Capture at a fixed viewport
 

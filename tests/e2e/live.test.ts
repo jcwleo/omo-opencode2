@@ -97,7 +97,7 @@ describe("plugin surface", () => {
   test("registers the public skills, the memory repo skill and one command per skill", async () => {
     const publicSkills = readdirSync(join(PLUGIN_ROOT, "skills"), { withFileTypes: true })
       .filter((entry) => entry.isDirectory() && !INTERNAL_SKILL_IDS.has(entry.name))
-      .map((entry) => entry.name)
+      .map((entry) => entry.name === "browser" ? "omo-browser" : entry.name)
     expect(publicSkills.length).toBe(19)
     const skills = (await box.api<{ data: { id: string }[] }>("skill.list")).data.map((skill) => skill.id)
     for (const id of publicSkills) expect(skills).toContain(id)

@@ -35,9 +35,16 @@ export async function loadOmowright(env = process.env, host = kernelHost()) {
   const entry = resolveOmowrightEntry(env)
   if (entry === undefined) {
     throw new Error(
-      "omowright is not staged in this skill; run `node packages/shared-skills/stage-omowright-runtime.mjs` in a checkout, or set OMOWRIGHT_ROOT to a directory holding its bundled index.js",
+      "omowright is missing: expected skills/browser/runtime/omowright/index.js or a bundled index.js under OMOWRIGHT_ROOT",
     )
   }
   const raw = await import(pathToFileURL(entry).href)
-  return { entry, omowright: guardOmowright(raw, { env, host }) }
+  const omowright = guardOmowright(raw, { env, host })
+  return {
+    entry,
+    omowright: {
+      ...omowright,
+      connectBrowserSkill: (options) => omowright.connectBrowserSkill({ ...options, autoStart: false }),
+    },
+  }
 }

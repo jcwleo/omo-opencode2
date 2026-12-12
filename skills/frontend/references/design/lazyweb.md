@@ -1,13 +1,12 @@
 # Lazyweb - Real-Product Screen Research (curl-only)
 
 Lazyweb (lazyweb.com) indexes 281k+ screenshots of shipped product UIs, searchable by
-domain and surface. Use it during design-direction research to ground `DESIGN.md` in what
-real products in the target space actually look like. Embedded references carry taste and
-tokens; Lazyweb carries shipped-product ground truth. Both feed the same `DESIGN.md`.
+domain and surface. Consider it when comparing shipped products would settle a design-direction
+question and network access is in scope. Existing project patterns or local evidence can be
+enough; this is not a required greenfield step.
 
 Everything here runs on plain `curl`. The endpoint is MCP-shaped (JSON-RPC 2.0 over
-Streamable HTTP), but NO MCP client is required and none should be assumed. Do not skip
-this lane just because the harness lacks MCP support.
+Streamable HTTP), but no MCP client is needed for the recipe.
 
 ## Auth model (verified 2026-07)
 

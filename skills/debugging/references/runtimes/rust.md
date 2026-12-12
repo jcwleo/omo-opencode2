@@ -4,7 +4,7 @@ Covers `cargo`, `tokio`, panics, and the fact that you usually don't actually ne
 
 ---
 
-## Environment detection (Phase 0)
+## Environment detection
 
 ```bash
 cargo --version
@@ -33,7 +33,7 @@ grep -E '^\[profile' Cargo.toml
 Rust's ecosystem has a specific order that's faster than reaching for gdb first:
 
 1. **`dbg!(expr)` macro** — for a single value at a specific spot. Prints file:line + value, returns the value unchanged so you can inline it. Faster than a debugger for 60% of bugs.
-2. **`RUST_LOG=trace` with `tracing` / `env_logger`** — for flow and state across an operation. Zero code change in dev-time.
+2. **Scoped `RUST_LOG` with `tracing` / `env_logger`** — for flow across an operation when the output is known to be non-sensitive.
 3. **`RUST_BACKTRACE=1` / `=full`** — for crashes. Almost always sufficient; you rarely need a live debugger for a panic.
 4. **`rust-gdb` / `rust-lldb`** — when you need to pause execution and inspect memory, especially for unsafe code or FFI.
 5. **`tokio-console`** — for async deadlocks, stuck tasks, hot loops.
@@ -57,10 +57,10 @@ let total = items.iter().filter(|i| i.active).map(|i| dbg!(i.cost)).sum::<u64>()
 
 Multiple values at once:
 ```rust
-dbg!(&user, &request, elapsed.as_millis());
+dbg!(item_count, elapsed.as_millis());
 ```
 
-`dbg!` writes to stderr, so it won't corrupt stdout-based pipelines. **Journal each `dbg!` you add**; revert at Phase 9.
+`dbg!` writes to stderr. Inspect only non-sensitive values and remove the temporary hunk afterward.
 
 ---
 
@@ -69,19 +69,16 @@ dbg!(&user, &request, elapsed.as_millis());
 If the codebase uses `tracing` or `env_logger`:
 
 ```bash
-RUST_LOG=debug cargo run
-RUST_LOG=trace cargo run                          # very verbose
-RUST_LOG=my_crate=trace,hyper=info cargo run      # per-module level
-RUST_LOG=debug,tokio=off cargo run                # silence noisy crates
+RUST_LOG=my_crate=debug cargo run                 # per-module level
 ```
 
 For `tracing`-based apps, instrument with spans:
 ```rust
-#[tracing::instrument]
+#[tracing::instrument(skip_all)]
 fn handle_request(req: &Request) -> Response { ... }
 ```
 
-This gives you structured per-call entry/exit logs with args and timing, zero additional code in the body.
+This instruments the call without recording its arguments.
 
 ---
 
@@ -113,7 +110,7 @@ rust-lldb ./target/debug/my_binary
 rust-gdb --args ./target/debug/my_binary arg1 arg2
 
 # Attach to running process
-rust-gdb -p $(pgrep my_binary)
+rust-gdb -p <verified-pid>
 ```
 
 ### Breakpoints
@@ -211,8 +208,9 @@ Shows live tasks, their state, wake counts, poll durations, parent tasks. The si
 
 ## cargo-expand — when a macro is suspect
 
+If `cargo-expand` is already available:
+
 ```bash
-cargo install cargo-expand
 cargo expand                      # expand all macros in the crate
 cargo expand my::module::path     # scope to one item
 ```
@@ -254,22 +252,6 @@ Now `rust-gdb ./target/release/my_binary` works on release builds. This is requi
 
 ---
 
-## Phase 9 cleanup specifics
+## Cleanup
 
-```bash
-# Revert dbg! macro additions
-git diff | grep -E 'dbg!\('
-# For any file with dbg! additions:
-git checkout <file>
-
-# Unset env vars
-unset RUST_LOG RUST_BACKTRACE
-
-# Kill any rust-gdb/lldb sessions
-pkill -f 'rust-gdb' || true
-pkill -f 'rust-lldb' || true
-pkill -f '^lldb ' || true
-
-# tokio-console binds 6669 by default
-lsof -iTCP:6669 -sTCP:LISTEN -nP 2>/dev/null
-```
+Follow [owned cleanup](../methodology/09-cleanup.md) for debugger sessions, tokio-console listeners, trace files and temporary hunks.

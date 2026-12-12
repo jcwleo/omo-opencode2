@@ -5,19 +5,17 @@
 
 ## Reddit
 
-**Mobile User-Agent 필수** (없으면 403/429).
+공개 JSON 응답을 사용할 수 있을 때만 읽는다. 403/429면 중단한다.
 
 ```bash
-UA="Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15"
-
 # 서브레딧 핫 포스트
-curl -sL -H "User-Agent: $UA" "https://www.reddit.com/r/{subreddit}/hot.json?limit=10"
+curl -sL "https://www.reddit.com/r/{subreddit}/hot.json?limit=10"
 
 # 검색
-curl -sL -H "User-Agent: $UA" "https://www.reddit.com/r/{subreddit}/search.json?q={query}&restrict_sr=1"
+curl -sL "https://www.reddit.com/r/{subreddit}/search.json?q={query}&restrict_sr=1"
 
 # 포스트 + 댓글
-curl -sL -H "User-Agent: $UA" "https://www.reddit.com/r/{subreddit}/comments/{post_id}/{slug}/.json"
+curl -sL "https://www.reddit.com/r/{subreddit}/comments/{post_id}/{slug}/.json"
 
 # 정렬: hot.json / new.json / top.json?t=week
 ```

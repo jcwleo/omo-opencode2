@@ -7,14 +7,14 @@
 **READ THIS BEFORE TOUCHING `engine/**` OR PROPOSING AN UPSTREAM SYNC.**
 
 This engine is NOT project-original code. It is a vendored-and-modified snapshot of
-[fivetaku/insane-search](https://github.com/fivetaku/insane-search), and the version
-we run on is a deliberate choice, not an accident of neglect.
+fivetaku/insane-search; its upstream URL is in [ATTRIBUTION.md](../ATTRIBUTION.md).
+The version we run on is a deliberate choice, not an accident of neglect.
 
 ### The pin
 
 | Fact | Value |
 |---|---|
-| Upstream project | `https://github.com/fivetaku/insane-search` |
+| Upstream project | fivetaku/insane-search, linked in [ATTRIBUTION.md](../ATTRIBUTION.md) |
 | Import commit | `a4e4ed797` (2026-06-21) `feat(ultimate-browsing): vendor insane-search engine (junk-excluded)` |
 | De-personalization | `4743199a5` (2026-06-21) |
 | Pinned upstream baseline | upstream state as of 2026-06-21, **pre-0.7.0** (0.7.0 is dated 2026-06-22) |
@@ -65,7 +65,7 @@ is a regression, not an upgrade:
 - **De-personalization** — no personal absolute paths, no personal auth token literals,
   no personal browser choice; enforced by `depersonalization-gate.test.ts`.
 - **Skill-level layering** — the engine is Tier 1 under a router that also owns Tier 1.5
-  (agent-reach) and Tier 2 (omowright in a Bun script run with `shell`: owned and attached engines via the `browser` skill).
+  (agent-reach) and Tier 2 (omowright in a Bun script run with `shell`: owned and attached engines via the `omo-browser` skill).
   Upstream has no such tiering.
 
 ### WANT — upstream improvements worth porting forward
@@ -80,20 +80,17 @@ a tree overwrite:
   browser-rendered DOM.
 - **Differential block classification** — distinguishing a bot-detection block from an
   infrastructure or authentication failure, instead of collapsing both into `challenge`.
-- **Additional stealth fetch backends** beyond the current Playwright templates, and
-  additional WAF vendor profiles.
 - **Per-host route learning** — remembering which route succeeded for a host, with a TTL
   and a bounded store. Must stay runtime state, never committed site knowledge (R4).
 - **Engine-level Phase 0 routing** — the official-public-API preference is currently only
-  a documented rule (R5) the agent can skip; upstream moved it into code so it cannot be
+  a documented rule the agent can skip; upstream moved it into code so it cannot be
   skipped. Worth adopting.
 
 ### OUT OF SCOPE
 
 - **The removed upstream endpoint-mining / internal-API auto-derivation / site-recipe
   subsystems.** They are absent from upstream HEAD and are not reconstructed here. They
-  also sit against R3/R4 and R7's anti-bias rule: discovered internal endpoints are
-  runtime findings, never committed engine knowledge.
+  are not a supported access route. Prefer a documented public API.
 - **Any upstream code carrying site-specific selectors, domains, or brand names.** It
   fails `bias_check.py` at the door; re-derive it site-agnostically or leave it out.
 - **Automated upstream tracking.** No submodule, no drift check, no auto-bump. Syncing is
@@ -115,7 +112,7 @@ Any future upstream sync preserves BOTH sides. Concretely:
 
 ## OVERVIEW
 
-A 17-module Python package embedded in the `ultimate-browsing` skill: a site-agnostic fetch chain that escalates from a cheap curl probe to a real browser, with declarative WAF and surrogate registries. Not "optional scripts" — it has its own CLI entry (`python3 -m engine URL`), two YAML config schemas, a 4-file test suite, and a standalone CI guard. Package exports (`__init__.py`): `fetch`, `FetchResult`, `Attempt`, `Verdict`, `ValidationResult`, `validate`, `CHALLENGE_MARKERS`, `detect`, `TRANSFORMS`, `apply_transform`.
+A Python package embedded in the `ultimate-browsing` skill: a site-agnostic fetch chain with declarative WAF and surrogate registries. It has a browser-free CLI (`python3 -m engine URL`), two YAML config schemas, tests, and a standalone CI guard. Package exports (`__init__.py`): `fetch`, `FetchResult`, `Attempt`, `Verdict`, `ValidationResult`, `validate`, `CHALLENGE_MARKERS`, `detect`, `TRANSFORMS`, `apply_transform`.
 
 ## THE NO-SITE-NAME RULE (enforced in CI)
 
@@ -132,7 +129,7 @@ fetch(url, ...)                                   # fetch_chain.py
   Phase 1  curl_probe.py    — curl_cffi TLS-impersonation probe
   Phase 2  grid             — referer/transform/device attempt grid
   Phase 2.5 surrogate.py    — third-party archive/reader/proxy routes
-  Phase 3  executor.py      — capability-matched Playwright fallback
+  Phase 3  executor.py      — Playwright fallback, explicit Python API opt-in only
 ```
 
 Ordering is **not** hardcoded: each `waf_profiles.yaml` profile carries a `fallback_when_challenge` list that drives the ladder. `surrogate_wayback` precedes browser executors in every profile, so archives are tried before paying for a browser spin-up.
@@ -174,7 +171,9 @@ python3 -m engine URL [--selector S] [--device auto|desktop|mobile]
 
 ## NOTES
 
-- `summary.py` emits an **R7 API-first hint** after >=3 challenge verdicts against a known WAF profile: look for `/api/`, `/graphql`, or `.json` endpoints, which usually carry weaker WAF protection than the HTML surface.
+- `summary.py` reports repeated access challenges and points only to documented public alternatives.
+  The CLI never starts a browser. In explicit Python-API fallback calls, the executor uses a fresh
+  temporary profile per invocation and removes it afterward.
 - `templates/` holds the Playwright JS templates (`playwright_real_chrome.js`, `playwright_mobile_chrome.js`) the executor drives.
 - `url_transforms.py` transforms stay domain-agnostic (`mobile_subdomain`, `am_prefix`, `drop_www`).
-- Parent: [`packages/shared-skills/AGENTS.md`](../../../AGENTS.md).
+- This is maintenance documentation for the bundled engine, not an agent instruction file.

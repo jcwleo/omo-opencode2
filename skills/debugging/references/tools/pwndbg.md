@@ -4,30 +4,7 @@
 
 pwndbg is a GDB plugin that turns GDB into something humans can actually use for binary debugging. It's strictly a superset of plain GDB — every vanilla GDB command still works, and pwndbg adds views and commands that make you productive.
 
-**If you'd reach for plain `gdb`, reach for pwndbg instead.** The only reason not to is if pwndbg isn't installed on the machine, and that's a 2-minute fix.
-
----
-
-## Install
-
-```bash
-# macOS
-brew install pwndbg
-# Or from source:
-git clone https://github.com/pwndbg/pwndbg
-cd pwndbg && ./setup.sh
-
-# Linux
-# Most distros: apt/dnf/pacman install pwndbg (check availability)
-# Or the same git + ./setup.sh
-
-# Verify
-gdb --version
-gdb ./any-binary
-# At gdb prompt, you should see pwndbg banner + colorful context view
-```
-
-Once installed, pwndbg auto-loads every time you start `gdb`. You don't source anything manually.
+Use pwndbg if it is already available; plain GDB or LLDB may be enough for the same probe.
 
 ---
 
@@ -71,15 +48,15 @@ gdb ./target
 gdb --args ./target arg1 arg2
 
 # Attach to a running process
-gdb -p $(pgrep target)
+gdb -p <verified-pid>
 
 # With a core dump
 gdb ./target ./core
 
-# Headless / remote (for automation or IDE attach)
-gdbserver :2345 ./target                  # on the target box
-gdb ./target                              # on your box
-(gdb) target remote <host>:2345
+# Headless on a task-owned local instance
+gdbserver 127.0.0.1:2345 ./target
+gdb ./target
+(gdb) target remote 127.0.0.1:2345
 ```
 
 At the pwndbg prompt:
@@ -112,17 +89,14 @@ This single view resolves 80% of "what is at this address" questions.
 heap                            # overview of chunks
 bins                            # tcache / fastbin / unsorted / smallbin / largebin state
 malloc_chunk <addr>             # inspect a specific chunk
-find_fake_fast <addr>           # (exploit context) find fake-fast overlap candidates
 vis_heap_chunks                 # visualize heap layout
 ```
 
 For use-after-free / double-free / heap overflow hypotheses, `heap` + `bins` is usually sufficient to see the corruption.
 
-### Exploitation-adjacent (useful for bug understanding too)
+### Instruction stepping
 
 ```
-checksec                        # NX, PIE, RELRO, canary status
-rop --grep 'pop rdi'            # find ROP gadgets
 nx                              # step over (aliased nicely)
 ni                              # step over single instruction
 si                              # step into single instruction
@@ -132,7 +106,7 @@ si                              # step into single instruction
 
 ```
 search -t byte 0x41             # find byte 0x41 anywhere in memory
-search -t string "admin"        # find string
+search -t string "fixture"      # find a known synthetic string
 search -p <addr>                # find pointers to <addr>
 ```
 
@@ -177,7 +151,6 @@ def on_break():
     frame = gdb.selected_frame()
     pc = frame.read_register('pc')
     print(f'hit at {hex(int(pc))}')
-    # Dump args, locals, anything
 end
 ```
 
@@ -248,16 +221,6 @@ gdb ./target
 
 ---
 
-## Phase 9 cleanup specifics
+## Cleanup
 
-```bash
-# Kill gdb / pwndbg sessions
-pkill -f 'gdb' || true
-pkill -f 'gdbserver' || true
-
-# Remove core dumps generated during session
-rm -f ./core ./core.* ~/core.*
-
-# Remove any scripted GDB files
-rm -f /tmp/debug-*.gdb
-```
+Detach from borrowed targets and apply [owned cleanup](../methodology/09-cleanup.md) to your debugger, gdbserver, and scratch scripts. Leave shared crash storage alone.

@@ -5,6 +5,9 @@ daemon's tool surface; options are the daemon's parameter names in camelCase.
 
 ## Sessions
 
+Get explicit permission for the task, account, tab and actions first. Use an already running
+daemon and already connected browser; the skill loader does not auto-start the daemon.
+
 ```js
 const session = await omowright.connectBrowserSkill({ name: "<task>", focused: false, browser: "<instance id>", width: 1200, height: 800 })
 session.sessionId            // four letters, e.g. "ckhg"
@@ -12,7 +15,7 @@ session.browserInstanceId    // which connected browser owns the Agent Window
 await session.stop()         // ALWAYS, on success and failure
 ```
 
-`browser` is needed only when more than one browser is connected (`bskDoctor()` lists them).
+If more than one browser is connected, ask the user which approved instance to select.
 `focused: false` keeps the Agent Window from stealing focus; drop it only when the user is watching
 on purpose. Throws `BskRpcError` `no_browser_connected` when no extension is attached — that is a
 stop, not a cue to launch something else.
@@ -36,7 +39,6 @@ stop, not a cue to launch something else.
 | `session.getHtml({ ref, maxBytes })` | exact markup |
 | `session.screenshot({ ref })` / `screenshot({ fullPage: true })` | `{ buffer, width, height, captureId }`; full-page captures stream back in chunks |
 | `session.evaluate(expression, { awaitPromise, timeoutMs })` | `{ ok, value, error }` — **check `.ok`**; a resolved promise does not mean the script succeeded |
-| `session.console({ since })` / `session.network({ since })` | buffered console entries / request metadata (no bodies) |
 
 **Refs are reissued by every read.** Read a ref and act on it in the same cycle. A ref captured
 two calls ago silently addresses a different element — this is how a click lands on the
@@ -67,7 +69,7 @@ Traps:
 - Hover-only controls report `element not visible`: hover the trigger, read again, then act on the
   revealed item's fresh ref. `observe({ probeHover: true })` finds one when no marker does, at the
   cost of touching the live page.
-- The clipboard is unavailable in a window started `focused: false`, so read values out of the DOM.
+- Do not read secrets from the DOM or clipboard, or capture them in markup or screenshots.
 
 ## Tabs
 
@@ -78,7 +80,8 @@ await session.tabReturn(tabId)                                // stop() returns 
 await session.tabCreate({ url }); await session.tabSelect(id); await session.tabClose(id)
 ```
 
-Never invent tab ids and never repeat a denied borrow.
+List user tabs only after explicit permission and select only the authorized tab. Never invent
+tab ids, repeat a denied borrow, or close a borrowed tab.
 
 ## Humans
 
@@ -87,21 +90,23 @@ const { outcome } = await session.requestHelp({ prompt, title, targets: ["@e4"],
 // outcome: "completed" | "continued" | "cancelled" | "timed_out" | "navigated" | "disabled"
 ```
 
+Pause automation for login, OTP, CAPTCHA or consent. A user handles these in their browser;
+never ask for a secret. Resume only after their confirmation and a fresh check. If declined,
+cancelled, disabled or timed out, stop and report.
+
 ## Errors
 
 Every refusal is a `BskRpcError` with the daemon's own `code`:
 
 | `code` | Meaning | Do |
 |---|---|---|
-| `no_browser_connected` | no extension attached | run the onboarding script, relay the human step, wait |
-| `not_found` | stale ref or unknown session | read again; if the session is gone, start a new one |
+| `no_browser_connected` / `no_daemon` | no usable existing connection | stop and report what is missing |
+| `not_found` | stale ref or unknown session | read again if still in the authorized session; otherwise stop |
 | `invalid_params` | wrong option shape | fix the call, do not retry as-is |
 | `permission_denied` | `evaluate` on a tab outside the Agent Window, or a denied borrow | stop; the user said no |
 | `timeout` | the tool did not finish in its budget | read the page state before retrying once |
 | `user_aborted` | the user pressed Stop in the browser | stop the task and report |
 | `cdp_failed` | the page cannot be attached (restricted URL, DevTools open) | say which page and why |
-
-`connectBuiltinBrowser()` needs OmO Desktop and always throws `BuiltinBrowserUnavailableError` in OpenCode 2; use the attached or owned engine instead.
 
 Long calls can be cancelled: `const h = session.client.callWithHandle("tool.navigate", {...})`
 then `await session.client.cancel(h.rpcId)`.

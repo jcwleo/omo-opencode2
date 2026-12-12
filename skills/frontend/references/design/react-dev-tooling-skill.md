@@ -1,20 +1,20 @@
-# React Dev Tooling Defaults
+# Optional React Dev Tooling
 
-When setting up or working on a React project, install three dev-only tools by default unless the user explicitly opts out. They make every coding agent's frontend work measurably faster and the resulting code measurably better.
+Use existing dev diagnostics when they help the task. The setup commands, agent-skill installation, and CI example below are for explicitly requested tooling work only. Missing tools are not a blocker for UI work, including greenfield.
 
 ## The three tools
 
-| Tool | What it does | Why it's a default |
+| Tool | What it does | When it helps |
 |---|---|---|
 | **react-grab** | Cmd/Ctrl+C on any UI element copies its source location + nearby code + component stack into the clipboard, formatted for an AI agent to act on. | Cuts agent edit time **~2×** because the agent receives the actual source coordinates instead of guessing from a screenshot. From the author of Million.dev. |
-| **react-scan** | Visually highlights every component render in dev. Detects unnecessary re-renders, slow renders, and tracks render causes. Has a headless `react-scan/lite` mode for automated perf measurement. | Catches re-render regressions the moment they happen, before they ship. Pairs with the perfection ruleset (`../perfection/README.md`) for Lighthouse 100 work. |
-| **react-doctor** | Static scanner that finds bad React patterns across state & effects, perf, architecture, security, a11y. One-shot `npx react-doctor@latest` audit + CI GitHub Action + agent-skill installer. | Catches AI-generated React anti-patterns deterministically. Run before commit and in CI. Installs itself as a Claude Code / OpenCode / Cursor / Codex skill so the agent learns from each scan. |
+| **react-scan** | Highlights renders in development and helps trace their causes. | Investigate a measured rendering bottleneck alongside the project's performance checks. |
+| **react-doctor** | Static scanner for React patterns across state & effects, perf, architecture, security, and accessibility. | Useful for a relevant audit. Installing its agent skill or adding a check to CI are separate choices. |
 
 All three are **dev-only** (`process.env.NODE_ENV === 'development'` or `import.meta.env.DEV`). None ship to production.
 
-## Default install for a React project
+## Setup examples for authorized tooling work
 
-Run from project root. This is the canonical setup. Skip ONLY if the user says "no extra dev tools" or the project README explicitly forbids them.
+For the requested tool only, run its example from the project root if appropriate for the project.
 
 ```bash
 # 1. react-grab — adds itself to package.json + entry file with dev gate
@@ -141,7 +141,7 @@ const isDev = import.meta.env.DEV;
 
 ## react-doctor — wire the scan, not the bundle
 
-react-doctor is a one-shot CLI plus a CI action, NOT a runtime injection. Wire it in three places:
+react-doctor is a scanner, not a runtime injection. Choose only the requested integration:
 
 1. **As an agent skill** so your coding agent learns from each scan and avoids the issues next time:
 
@@ -199,8 +199,8 @@ For Vite use `VITE_DISABLE_REACT_DEVTOOLS`, for CRA use `REACT_APP_DISABLE_REACT
 
 - **The project is not React.** None of these apply to Solid, Svelte, Vue, Qwik, or any non-React framework. Skip silently.
 - **The user explicitly said "no extra dev dependencies"** or the README forbids them. Respect that.
-- **The project ships React 16 or earlier.** react-scan and react-doctor target modern React (17+, often 18+). Check `package.json` first; if the project is on legacy React, skip the runtime tools and only run react-doctor's static scan (it's framework-tolerant).
-- **The project is a library, not an app.** Libraries have no entry file to inject into; only consumers (apps) should run the runtime tools. The static scan still applies.
+- **The project uses a legacy React version.** Check compatibility before choosing a tool; don't fall back to a different scan unless useful for the requested work.
+- **The project is a library, not an app.** Avoid injecting app runtime tools into the library.
 
 ## Verification
 
@@ -221,10 +221,5 @@ If any of those leak into production, the dev gate is broken. Fix the gate befor
 
 ## Cross-skill references
 
-- For **render performance / Lighthouse 100** work, see `../perfection/react-perf-tooling.md` — Playwright + `react-scan/lite` integration used during automated audits.
-- For **debugging an in-flight React bug**, see `../../debugging/references/tools/react-devtools.md` — runtime/static use during a bug hunt rather than initial setup.
-- The Phase 0 Design System Gate (in `README.md`) and this React Dev Tooling Gate are both pre-implementation gates. Run Phase 0 first (design system must exist), then this gate (dev tooling must be installed).
-
-## Mantra
-
-> **Every React project the agent sets up gets these three tools wired with dev-only gates by default. The user opts out, not in.**
+- For render performance work, see `../perfection/react-perf-tooling.md`.
+- For **debugging an in-flight React bug**, use the project's existing runtime or static diagnostics where relevant.

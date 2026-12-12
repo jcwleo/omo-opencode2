@@ -1,6 +1,6 @@
 # Component and Motion Catalogs — Tone Routing, Exploration, Licence Gates
 
-`interaction-skill.md` (beui.dev) and `ambience-skill.md` (react-bits) stay the first sources for controls and for atmosphere. Load this file when neither has a nearest pattern, when the brief's tone or surface points past them (AI-agent UI, charts, landing sections, a brutalist or Tailwind-only build), or when the project already consumes one of the registries below. It decides **where to read and what you may take**. Color, type, and material still come from the style skill and `DESIGN.md`.
+Use these optional catalogs when an existing project pattern or native control doesn't settle a specific question. The table offers starting points, not a required toolbox. Adapt examples to the surface and design system; no catalog is a reason to add effects or dependencies.
 
 ## 1. Tone and situation -> where to read first
 
@@ -61,8 +61,8 @@ RM = sampled sources (12 per catalog) that carry a `prefers-reduced-motion` path
    Differences: aceternity serves items at `/registry/<name>.json`; vengenceui's index is a top-level array (`jq -r '.[].name'`); smoothui's index already inlines every source.
 4. **Judge before borrowing.** Look for a reduced-motion path, scroll listeners, tweens on layout properties, aria on split text, and teardown. Anything missing: run `ambience-skill.md` section 4's retrofit checklist, for controls too.
 5. **Record.** Extract the mechanism into `DESIGN.md` tokens and name its source in the component's Motion line (section 5).
-6. **Install only by exception**, under `ambience-skill.md` section 5: `npx shadcn@latest add @<namespace>/<name>` (or the item URL) only when the project already consumes shadcn registries and `DESIGN.md` names the component as a primitive; then retrofit the copied file.
-7. **Nothing fits.** Compose from the nearest two, or record the mechanism as novel in `DESIGN.md`. If a host is unreachable, skip it and note the skip in the Research Log.
+6. **Keep infrastructure unchanged by default.** Registry installation is a separate project decision, not part of exploring a catalog.
+7. **Nothing fits.** Use project or native primitives; if a host is unreachable, continue with available evidence.
 
 Verification is the anchors': `/visual-qa` with motion driven, an interruption pass, and a reduced-motion pass.
 
@@ -71,7 +71,7 @@ Verification is the anchors': `/visual-qa` with motion driven, an interruption p
 - **Type:** `ui-ux-db` `--domain chart`.
 - **Color:** series colors come from a `DESIGN.md` categorical ramp that holds in both themes; value-to-color scales (piecewise, continuous, ordinal) are named tokens; direct labels or patterns keep color from being the only cue. MUI X Charts' styling model is the reference grammar: <https://mui.com/x/react-charts/styling/>.
 - **Motion:** data is readable at first paint; entrance animation is optional and static under reduced motion; ticking values use tabular numerals.
-- **Source:** read bklit's `chart-animation` item and one chart item before building. MUI X Pro and Premium features are commercial; use the community package unless the project holds a licence.
+- **Source:** use the existing chart implementation first. If animation is in scope, bklit's `chart-animation` item is one reference. MUI X Pro and Premium features are commercial; account for the project's licence when applicable.
 
 ## 5. Licence and terms gates
 

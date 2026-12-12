@@ -31,7 +31,7 @@ project-original code, despite being heavily modified since import.
 
 The binding version policy — which upstream baseline we sit on, why we stay
 pinned, what a future re-vendor must preserve, and what it must not import — is
-[`engine/AGENTS.md` §UPSTREAM BASELINE AND VERSION POLICY](engine/AGENTS.md).
+[`engine/MAINTAINERS.md` §UPSTREAM BASELINE AND VERSION POLICY](engine/MAINTAINERS.md).
 
 ---
 
@@ -43,7 +43,8 @@ license obligation:
 - `references/insane-search/**` and `references/agent-reach/**` — the Tier-1 and
   Tier-1.5 reference docs.
 - `scripts/extract_cookies.py`, `scripts/cookie_paths.py`, `scripts/cookie_crypto.py`
-  and their tests — the cross-platform cookie module.
+  and `scripts/cookie_domains.py` — the original cross-platform cookie module.
+  The extraction CLI is retired and does not read profiles or transfer sessions.
 - `SKILL.md`, `references/chrome-stealth.md`.
 
 These reference platform-native CLIs and public APIs by name (e.g. `xhs`, `yt-dlp`,

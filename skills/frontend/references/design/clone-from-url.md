@@ -1,21 +1,21 @@
 # Clone From URL — Runtime Design-System Extraction
 
-Use this when the user gives a **live site or a URL** to clone: "clone aside.com", "rebuild this page", "make it look exactly like `<url>`". A live URL affords what a screenshot cannot — the browser's **runtime truth**. Extract that truth with the real browser, make it the `DESIGN.md` contract, then build reusable primitives against it. Never eyeball a screenshot into a one-off.
+Use this for an explicit request to match a live site. An example given for inspiration does not imply a clone. The fidelity checklist also applies to a supplied static reference: use the image as-is, not a regenerated version.
 
 ## Outcome and stop rule
 
-A `DESIGN.md` whose every token, interaction state, and motion value was read from the running page with `getComputedStyle`, plus a component-level clone that an independent reviewer confirms is an extensible design system (live DOM, reused primitives) — not a screenshot-matched or pasted-image fake. Done is defined by `/visual-qa` reference-fidelity mode passing on fresh evidence, not by your own glance.
+Record agreed regions, viewport sizes, and states; distinguish exact matches from inspiration and capture only the evidence needed for the scope. Reuse existing primitives and produce a live, accessible UI, not a pasted image. A short fidelity note is enough for a small change.
 
-## Phase 1 — Extract the runtime truth (never guess a value)
+## Phase 1 — Inspect the reference
 
-Drive a real browser with omowright in a Bun script run with `shell` (staged in the `browser` skill): `connectPipe` on a task-owned profile for a public page, `connectCloakProfile` when the source is bot-scored, `connectBrowserSkill()` when it needs the user's login — then `page.evaluate` / `session.evaluate` for `getComputedStyle`. Do NOT parse CSS files — minification, CORS, CSS-in-JS, and Tailwind utilities make source unreliable. `getComputedStyle` returns what the browser ACTUALLY rendered, so it is the only source of truth.
+For an accessible live page, use available browser tools to inspect the rendered DOM, element bounds, and computed styles at equivalent widths. For a static image, read visible relationships and text; don't claim exact font measurements, hidden states, or breakpoints the image doesn't show. If access or evidence is missing, work from the available reference and identify any assumptions or unverified details.
 
 Sweep the page and read, for every meaningful element and every repeated pattern:
 
 - **Tokens** — color, background, border, font family/size/weight, line-height, letter-spacing, radius, shadow, and spacing (padding/margin/gap). Cluster the repeated values into the token scale.
 - **Interaction states** — capture `default/hover/focus/active` (plus disabled/loading/empty/error where they exist) by DRIVING the state, then re-reading the computed style. A system with only the resting state is incomplete.
-- **Motion** — `transition` (property, duration, timing function, delay), `@keyframes` (walk `document.styleSheets` for `CSSKeyframesRule`), and `transform`. Motion is part of the contract, not decoration.
-- **Assets** — `<img>` and background-image URLs, inline SVG, `@font-face` files, video sources. Download the REAL assets; never substitute stock or placeholders.
+- **Motion, if requested** — capture timing and sequence as well as settled states, including reduced-motion behavior. A still image is not evidence of motion.
+- **Assets** — note their role, aspect ratio, crop, and reserved space. Use supplied or authorized assets when in scope; do not download, generate, or substitute restricted or missing assets by default.
 - **Responsive** — re-run the sweep at the `/visual-qa` capture widths (390 with mobile emulation, 1440, 1920) and record what actually changes per breakpoint, so the later compare is like for like.
 
 A compact sweep payload to inject through the browser's evaluate action (extend the recorded fields as needed):
@@ -41,24 +41,23 @@ A compact sweep payload to inject through the browser's evaluate action (extend 
 
 ## Phase 2 — Write the DESIGN.md contract
 
-Turn the extraction into `DESIGN.md` per `design-system-architecture.md`: token scales, typography, spacing, the component anatomy with every captured state, the motion rules, and the responsive deltas. Name which source each value came from. If a value is not in `DESIGN.md`, it may not appear in code.
+Record the relevant observed tokens, layout, content, states, and responsive deltas in a fidelity note or `DESIGN.md`. Label inferred details and intentional differences, including adaptations for accessibility or the project's own content.
 
 ## Phase 3 — Clone-code reusable primitives (one at a time)
 
-Build primitives against the contract, not the screenshot. One component per cycle: implement, render, compare to the source region, fix, then move on. Use the downloaded assets. Never paste a raster or `background-image` where a live element belongs. Never approximate a token you already extracted.
+Build with live components against the agreed scope. Keep essential text and controls semantic; match visual details where supported by evidence. Preserve the current design outside the requested region.
 
-## Phase 4 — Reference-fidelity QA (mandatory, motion included)
+## Phase 4 — Reference-fidelity QA
 
-Verify through `/visual-qa` in reference-fidelity mode against the source captures, for every page and every breakpoint. Interaction states and animations are IN SCOPE: drive hover/focus/click/scroll, then compare the settled states AND the motion itself against the source. You are not done until the dual-oracle gate passes on fresh evidence.
+Compare equivalent viewport, theme, content, and state through `/visual-qa` reference-fidelity mode. Check first the geometry, wrapping, hierarchy, and control placement, then tokens, assets, and relevant states. Exercise motion only where in scope. Check reasonable reflow at unshown widths without calling it a pixel match. Report intentional differences and limits of comparison.
 
 ## Anti-patterns
 
-- Parsing CSS files instead of `getComputedStyle` — the rendered truth is the only source.
-- "CORS blocked" as an excuse — computed styles bypass it.
-- Resting state only — capture hover/focus/active and the rest.
+- Treating CSS source or a single screenshot as evidence for states it does not show.
+- Inferring hidden interaction behavior without saying so.
 - Screenshot-matched one-off — build reusable, token-driven primitives.
-- Placeholder or stock assets — download and use the originals.
-- Desktop only — re-extract at each breakpoint.
+- Unapproved asset substitutions or copying assets without permission.
+- Comparing desktop and narrow captures as if they showed the same layout.
 
 ## Provenance
 

@@ -26,7 +26,8 @@ are path-mapped verbatim copies of the `design-systems/<brand>/DESIGN.md` files 
 Open Design project. They are not committed here; the build materializes them from the
 pinned submodule under `packages/shared-skills/upstreams/open-design` into
 `frontend/references/design/<brand>.md` (dots in `<brand>` map to dashes for the upstream
-directory name, e.g. `linear.app` -> `linear-app`).
+directory name, e.g. `linear.app` -> `linear-app`). The Claude reference is named
+`anthropic-claude.md` to avoid discovery as a project instruction file.
 
 - Source: https://github.com/nexu-io/open-design
 - Pinned upstream commit: 6afe7eae156bfa29251a51fd0636649c257f7444
@@ -60,6 +61,10 @@ directory name, e.g. `linear.app` -> `linear-app`).
 ---
 
 ## 2. taste-skill (Leonxlnx) — taste and image-generation skills
+
+Local adaptation: `image-to-code-skill.md` condenses the original design extraction and
+implementation guidance and limits generation to requested concepts. The verbatim
+packaging policy below describes the upstream package, not this local adaptation.
 
 The taste-skill files and image-generation skills under `frontend/references/design/`
 (`taste-skill.md`, `gpt-tasteskill.md`, `minimalist-skill.md`, `brutalist-skill.md`,
@@ -106,14 +111,11 @@ SOFTWARE.
 
 ## 3. UI/UX Pro Max — Design Intelligence Skill (Next Level Builder) — ui-ux-db
 
-The search engine and dataset under `frontend/references/ui-ux-db/` (`scripts/core.py`,
-`scripts/search.py`, `scripts/design_system.py`, `README.md`, and the `data/*.csv`
-knowledge base) are path-mapped verbatim copies from the UI/UX Pro Max skill. They are not
-committed here; the build materializes them from the pinned submodule under
-`packages/shared-skills/upstreams/ui-ux-pro-max`:
-`scripts/*.py` from `src/ui-ux-pro-max/scripts/`, `data/*.csv` from
-`src/ui-ux-pro-max/data/` (`data/web-interface.csv` maps from the upstream
-`data/app-interface.csv`), and `README.md` from `.claude/skills/ui-ux-pro-max/SKILL.md`.
+The search engine and dataset under `frontend/references/ui-ux-db/` are adapted from
+the UI/UX Pro Max skill: `scripts/*.py` from `src/ui-ux-pro-max/scripts/`, `data/*.csv`
+from `src/ui-ux-pro-max/data/`, and `README.md` from `.claude/skills/ui-ux-pro-max/SKILL.md`.
+The local README and search configuration describe the available datasets and aliases.
+The mobile dataset uses its upstream name `app-interface.csv`; `web` remains a CLI alias.
 
 - Source: https://github.com/nextlevelbuilder/ui-ux-pro-max-skill
 - Pinned upstream commit: f32d6a61cdf0bfd57404c45854583fd19ff95088

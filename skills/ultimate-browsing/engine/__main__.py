@@ -38,7 +38,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--max-attempts", type=int, default=12,
                    help="Upper bound across all phases (default 12).")
     p.add_argument("--no-playwright", action="store_true",
-                   help="Skip Playwright fallback (curl-only).")
+                   help="Compatibility flag; the CLI does not launch a browser.")
     p.add_argument("--allow-proxy", action="store_true",
                    help=("Enable kind=proxy surrogate entries (raw relay routes; "
                         "MITM by construction — never citable alone, never "
@@ -59,7 +59,7 @@ def main(argv: list[str] | None = None) -> int:
             device_class=args.device,
             timeout=args.timeout,
             max_attempts=args.max_attempts,
-            enable_playwright=not args.no_playwright,
+            enable_playwright=False,
             allow_surrogate_proxy=args.allow_proxy,
         )
     except Exception as e:
@@ -80,19 +80,6 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
         print(f"=== summary: {result.summary} ===", file=sys.stderr)
-
-    # Surface R7 hint (API-first route) prominently when summary contains it,
-    # regardless of --trace flag — this is actionable guidance, not noise.
-    if "R7 API-first" in (result.summary or ""):
-        print(
-            "\n════════════════════════════════════════════════════════════════\n"
-            "⚠️  R7 triggered — consider API-first route instead of HTML grid.\n"
-            "   See summary below (or re-run with --trace for full attempt log).\n"
-            "════════════════════════════════════════════════════════════════",
-            file=sys.stderr,
-        )
-        # Also print the full summary (which includes the hint) so caller sees it.
-        print(result.summary, file=sys.stderr)
 
     if args.json:
         payload = result.to_dict()

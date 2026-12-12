@@ -36,10 +36,10 @@ def fetch(
     *,
     success_selectors: list[str] | None = None,
     device_class: str = "auto",      # "auto" | "desktop" | "mobile"
-    user_hint: dict | None = None,
+    user_hint: dict[str, str] | None = None,
     timeout: int = 25,
     max_attempts: int = 12,
-    enable_playwright: bool = True,   # hook left for executor module
+    enable_playwright: bool = False,
     allow_surrogate_proxy: bool = False,  # opt-in: kind=proxy registry entries
 ) -> FetchResult:
     """Fetch `url` using the generic grid.
@@ -63,8 +63,7 @@ def fetch(
     max_attempts
         Hard upper bound on total attempts across all phases.
     enable_playwright
-        Placeholder — Playwright fallback invocation is delegated to
-        `engine/executor.py` (separate module, capability-matched).
+        Explicit opt-in to the isolated local Playwright executor. Off by default.
     """
     user_hint = user_hint or {}
     profiles = _load_profiles()

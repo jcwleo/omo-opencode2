@@ -1,6 +1,6 @@
 # ATTRIBUTION / NOTICE
 
-This skill (`browser`, part of `@oh-my-opencode/shared-skills`) is project-original documentation
+This skill (upstream `browser`, registered here as `omo-browser`, part of `@oh-my-opencode/shared-skills`) is project-original documentation
 plus a staged copy of one library it drives.
 
 ## omowright — bundled
@@ -24,11 +24,9 @@ The attached engine reaches the user's browser through **BrowserSkill** by Tence
 
 - Upstream: https://github.com/Tencent/BrowserSkill
 - License: MIT
-- What ships here: nothing of upstream's. omowright speaks the daemon's IPC protocol; the user
-  installs the `bsk` CLI from upstream's own installer (run by `scripts/browser-install.mjs`) and
-  the extension from the Chrome Web Store / Edge Add-ons listings (registered by the same script
-  through Chrome's external-extension mechanism). This package never bundles a browser binary or
-  an extension payload.
+- What ships here: nothing of upstream's. omowright speaks the daemon's IPC protocol with
+  an existing user-configured `bsk` daemon and extension. This package never bundles a browser
+  binary or an extension payload.
 
 ## Owned-engine references
 

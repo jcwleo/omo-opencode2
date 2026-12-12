@@ -1,13 +1,13 @@
 ---
 name: layout-skill
-description: "Layer A layout-mechanics reference. Stacks on any style skill when the screen is an app shell, dashboard, settings, list-detail, mail/inbox, or any layout with fixed regions plus a scrolling body — or when a layout breaks under long, empty, or unbroken content. Owns spatial structure and scroll ownership; owns zero visual taste. Load it alongside a style skill; it does not replace one."
+description: "Layout mechanics for changed regions and responsive fixes: spatial structure, scroll ownership, sizing, and real-content stress."
 ---
 
 # Layout Mechanics
 
-Style skills decide how a surface looks. This file decides how it is *built to hold content* — what scrolls, what stays fixed, how regions shrink, and which layouts survive real data. It stacks on top of any Layer A style skill (`taste-skill`, `minimalist-skill`, `soft-skill`, `brutalist-skill`, `gpt-tasteskill`) and any Layer B brand. It adds ZERO visual direction — color, type, shadow, radius, and motion still come from the style skill and `DESIGN.md`.
+This file covers how a layout holds content: what scrolls, what stays fixed, how regions shrink, and which layouts survive real data. It can stand alone or complement the project's design system. It does not choose a brand or aesthetic.
 
-Load this when the screen is an **application shell**, not a scroll-the-whole-document marketing page: dashboards, settings, list-detail, mail/inbox, command surfaces, split panes, sidebars — or when a page that looked fine breaks the moment content gets long, empty, or unbroken.
+Use the relevant parts for structural changes, from document flow and a wrapping toolbar to a dashboard shell, list-detail pane, or data grid. Preserve existing scroll ownership unless changing it solves a specific problem; an app can use document scroll and a marketing page can still have a layout problem.
 
 ## 1. Scroll ownership — decide this BEFORE writing layout CSS
 
@@ -21,7 +21,7 @@ Rules:
 
 - **One scroll container per region unless each extra one has a named job.** Nested scrollbars with no declared responsibility are a defect — the user loses track of what a wheel/trackpad gesture will move.
 - Full-height shells are bounded by `100dvh`/`100dvb` (dynamic viewport units), never `100vh` — `vh` causes the iOS Safari address-bar jump.
-- A sticky element (`position: sticky`) follows document scroll; a fixed shell region (grid row/column with `overflow: auto` body) owns its own scroll. Do not mix the two models in one region without reason.
+- A sticky element follows its nearest ancestor with a scrolling mechanism, which may be the document or a panel. A fixed shell region is usually a non-scrolling row or column beside a scrolling body. Check which ancestor sets overflow before adding sticky positioning.
 
 ## 2. The two CSS contracts agents get wrong
 
@@ -97,7 +97,7 @@ Landing pages fail on taste; app shells fail on *content*. Before declaring any 
 - **Long label** — a 40-char name in a 12-char slot. Truncate (`text-overflow: ellipsis`) or wrap by design, never by accident.
 - **Long paragraph** — does the measure stay readable, or does text run 200 chars wide?
 - **Unbroken string** — a URL or token with no spaces. Needs `overflow-wrap: anywhere` / `min-inline-size: 0`, or it forces horizontal scroll.
-- **Reflow** — at 390px width the layout reflows to a single readable column with NO horizontal scrollbar. Two-dimensional scrolling of primary content is a fail.
+- **Reflow** — at narrow widths, keep reading order and controls usable without page-level horizontal overflow. Collapse or stack panes as needed. For an inherently two-dimensional table or diagram, contain horizontal scroll in that region and check keyboard and touch access.
 - **Direction** — if the app supports RTL, the layout uses logical properties (`margin-inline`, `inset-inline-start`) so it mirrors correctly.
 
 A layout that only holds the happy-path mock is not finished. Drive these states in `/visual-qa` alongside the interaction states the style skill requires.

@@ -1,33 +1,27 @@
 ---
 name: design-system-architecture
-description: "Mandatory reference for the Design System Gate. Defines DESIGN.md structure, creation workflow, validation rules, and memory management. Loaded automatically when the agent needs to create or update a project's design system."
+description: "Template for creating or updating a project's design system when that documentation is in scope."
 ---
 
 # Design System Architecture
 
-Every frontend project MUST have a `DESIGN.md` at its root. This file is the single source of truth for all visual decisions. No component is written without reading it first.
+Use `DESIGN.md` to record decisions worth sharing across a project. It need not be created for a localized change; follow the project's tokens, components, and nearby patterns.
 
 ## When to Create
 
-- **New project**: If the user gave no concrete visual reference, select one Layer A style skill and one Layer B brand/design-system reference first. Treat them as source material for tokens, layout, component anatomy, states, motion, and taste; customize for the user's product without freestyling past the selected references. Then create `DESIGN.md` before UI, with Section 5 primitives and states defined before implementation.
-- **Existing project without one, but with implicit patterns/components**: Extract the design system from existing code before continuing work.
-- **Existing project without one and without a reusable component layer**: Ask whether to preserve the current look with copy-nearby styling or extract a `DESIGN.md` plus reusable components first. Do not silently choose.
-- **Existing project with one**: Read it. Follow it. Update it only when a genuinely new pattern emerges.
+- **New project**: Document the primitives and states the product needs. Choose references for unresolved design questions rather than as a prerequisite.
+- **Existing project**: Follow the existing system or local patterns. Extract or update shared documentation when it helps the scoped work.
 
 ## DESIGN.md Structure
 
-The file has 8 sections plus a greenfield-only `## 0. Research Log`. Every section is mandatory. Skip nothing.
+This template has eight sections and an optional greenfield research log. Keep the sections that help the project.
 
 ```markdown
 # [Project Name] Design System
 
-## 0. Research Log (greenfield only)
+## 0. Research Log (optional, greenfield)
 
-One line per research lane, written before the sections below — a lane with no line did not run:
-- Embedded refs: shortlisted [2-3 Layer B candidates] → picked [Layer A] + [Layer B] because [reason]
-- Lazyweb: [N] queries, [M] screens viewed → [layout grammar taken]
-- Imagen drafts: [paths] → picked [draft] as the reference-fidelity contract
-- Skipped lanes: [lane] — [tool/network reason]
+Record the references actually used and the design decisions they informed.
 
 ## 1. Atmosphere & Identity
 
@@ -160,7 +154,7 @@ code; do not invent future components just to fill the section.
 ### Rules
 - Only animate `transform`, `opacity`, and `filter`. Never animate layout properties.
 - Every interactive element has hover, active, and focus states. Selected/focused/active is encoded with ink-alpha washes and a glyph (check) — never a coloured accent border or outline. `focus-visible` rings are the only coloured edge.
-- A surface that changes size, position, or content animates from its old geometry to the new one; never unmount and remount it. Nothing reflows under the pointer while the user is typing or dragging.
+- If a change uses motion, consider preserving spatial continuity. A clear immediate state is also valid; keep layout stable under the pointer while the user is typing or dragging.
 - Scroll-triggered animations use `IntersectionObserver`, not scroll listeners.
 - Reduced motion means reduce, not remove: under `prefers-reduced-motion`, positional, scale, and depth motion becomes a cross-fade; fades, gesture-tracked motion, and progress indicators stay.
 
@@ -216,18 +210,18 @@ New debt is recorded here at the moment it is accepted — never silently.
 
 ### For New Projects
 
-1. **Select references before taste** — no visual reference means `_INDEX.md` shortlist of 2-3 Layer B candidates, then exactly one Layer A style skill and one Layer B brand/design-system reference. Use `open-design` only when the curated set has no fit.
+1. **Start with product needs** — use `_INDEX.md` for a specific style question and the layout guide for spatial decisions.
 2. **Assemble from references** — extract tokens, layout grammar, component anatomy, states, motion, and taste decisions, then recombine them into project-specific primitives. Customize for the user's product; never copy logos, trademarked assets, or brand-specific copy.
-3. **Define the system** — atmosphere, palette, typography, spacing, and one depth strategy, grounded in the selected references and product semantics. Sanity-check the palette and type pairing with one `ui-ux-db` domain search (CLI in `references/ui-ux-db/README.md`).
+3. **Define the system** — palette, typography, spacing, and surface treatment grounded in product semantics. A targeted [UI/UX lookup](../ui-ux-db/README.md) can supplement palette or type decisions.
 4. **Document initial primitives** — only components you are about to build, including variants and states.
 5. **Write it to `DESIGN.md`** at project root.
-6. **Build a primitive showcase first** — exercise each primitive's default, hover, active, focus, disabled, loading, empty, and error states at mobile/tablet/desktop widths before composing product screens.
+6. **Exercise relevant states** in the existing showcase if useful, or on the actual product surface.
 
 ### For Existing Projects (Extraction)
 
 1. **Read all CSS/styling files** — find the actual tokens in use.
 2. **Identify the implicit system** — what colors, fonts, spacing values, components, and states repeat?
-3. **If no reusable component layer exists**, ask whether to preserve the current look with copy-nearby edits or extract reusable components first.
+3. **If no reusable component layer exists**, document what is there; keep consolidation separate from extraction.
 4. **Codify it** — write the `DESIGN.md` reflecting what EXISTS, not what you wish existed.
 5. **Flag inconsistencies** — note where the code deviates from its own patterns.
 6. **Propose consolidation** — but do not apply it until approved.
@@ -244,9 +238,9 @@ After every component implementation, check:
 - [ ] Component reused 2+ times? Documented in Section 5.
 - [ ] Motion follows the timing and feedback-threshold tables, and every animation has its reduced-motion path.
 - [ ] Radii come from the Section 7 scale; nested corners are concentric.
-- [ ] Component visual QA passed for each primitive and required state before product screens were composed.
+- [ ] Relevant states were verified on the real surface or in an existing showcase.
 - [ ] Section 8 accessibility constraints hold for the new component; any new debt is recorded in Section 8, not silently accepted.
-- [ ] Survives content stress: empty, long label, unbroken string. Reflows to one readable column at 390px with no horizontal scroll of primary content.
+- [ ] Survives content stress: empty, long label, unbroken string. Reflows at narrow widths without page overflow; any intentional two-dimensional scroll (such as a data table) is contained and operable.
 
 ## Memory Management
 

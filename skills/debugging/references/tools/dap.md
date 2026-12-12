@@ -4,7 +4,7 @@
 
 Debuggers already speak the Debug Adapter Protocol (DAP), a machine-readable JSON protocol. Driving DAP beats screen-scraping a PTY for the same reason an API beats OCR: structured stops, structured variables, structured errors. **If the debugger speaks DAP, use this script instead of parsing `gdb`/`pdb` output.**
 
-The script is at `references/scripts/dap.mjs` — zero dependencies, runs under Bun or Node.
+The script is [dap.mjs](../scripts/dap.mjs) — zero dependencies, runs under Bun or Node.
 
 ---
 
@@ -13,9 +13,9 @@ The script is at `references/scripts/dap.mjs` — zero dependencies, runs under 
 | Situation | Use |
 |---|---|
 | Source-level debugging of Python / Go / Node / native code, and you need breakpoints, stepping, variables | `dap.mjs` (this file) |
-| Browser-served JS, or anything already in Chrome | Scripted CDP — see `references/runtimes/node.md` |
-| Stripped binary, no source, no symbols | Ghidra (static) + Frida (live) — see `references/tools/` |
-| The debugger has no DAP mode (plain gdb on an exotic target) | pwndbg, with the output-budget rule from `references/methodology/00-setup.md` |
+| Browser-served JS in an isolated test browser | Scripted CDP — see [Node runtimes](../runtimes/node.md) |
+| Stripped binary, no source, no symbols | [Ghidra](ghidra.md) (static) or [Frida](frida.md) (live), depending on the evidence needed |
+| The debugger has no DAP mode (plain gdb on an exotic target) | An available debugger with [bounded output](../methodology/00-setup.md) |
 
 ---
 
@@ -49,9 +49,9 @@ Every execution-control answer prints a single snapshot line beginning with `STO
 - Tabular results are TSV with a header row.
 - Hard caps: `MAX_ROWS = 100`, `MAX_OUTPUT_BYTES = 32 KB`. Overflow prints an explicit `TRUNCATED: rows dropped=N bytes dropped=M` line — never a silent cut.
 - After every continue/step: `STOP: stopped reason=<why> threadId=<id> <frame> at <file>:<line>:<col>`. On debuggee exit: `EXIT: terminated`.
-- Errors are one line, classified: `ERR: invalid-args | no-session | adapter-failed | unverified-breakpoint | timeout | terminated | adapter-error`. The token tells you the recovery — see the failure taxonomy in `references/methodology/02-investigate.md`.
+- Errors are one line, classified: `ERR: invalid-args | no-session | adapter-failed | unverified-breakpoint | timeout | terminated | adapter-error`. See [live state and recovery](../methodology/02-investigate.md#live-state-and-recovery).
 - Every request times out after 15 s (override with `DAP_TIMEOUT_MS`) and the session stays alive.
-- `DAP_DEBUG=1` logs raw protocol traffic to stderr for diagnosing a misbehaving adapter.
+- Leave raw protocol logging off. Query only non-sensitive fields from synthetic fixtures.
 
 ### Adapter quirks this client already handles
 
@@ -62,25 +62,25 @@ Every execution-control answer prints a single snapshot line beginning with `STO
 
 ## Adapter matrix
 
-Translated from oh-my-pi's `builtin_adapters()` (omp2 `crates/docserver/src/dap_adapter.rs`). Install the one matching your runtime; the client speaks to all of them the same way.
+Use an adapter already available for the runtime.
 
-| Runtime | Adapter | Install | Launch mode |
-|---|---|---|---|
-| Python | debugpy | `pip install debugpy` | `python -m debugpy.adapter` (stdio) |
-| Go | dlv | `go install github.com/go-delve/delve/cmd/dlv@latest` | `dlv dap` (stdio) |
-| C/C++/Swift/Rust/Zig | lldb-dap | ships with Xcode CLT / LLVM | `lldb-dap` (stdio) |
-| C/C++/Rust/Zig | codelldb | VS Code extension binary | stdio |
-| C/C++/Rust | gdb | `brew install gdb` / apt | via gdb's DAP mode where available |
-| JS/TS | js-debug | `npm i -g @vscode/js-debug` | stdio |
-| .NET | netcoredbg | GitHub releases | stdio |
-| Ruby | rdbg | `gem install debug` | stdio |
-| Kotlin | kotlin-debug-adapter | GitHub releases | stdio |
-| PHP | php-debug-adapter | composer | stdio |
-| Bash | bash-debug-adapter | GitHub releases | stdio |
-| Dart/Flutter | dart debug adapter | ships with Dart SDK | `dart` (stdio) |
-| Elixir | elixir-ls debugger | GitHub releases | stdio |
+| Runtime | Adapter | Launch mode |
+|---|---|---|
+| Python | debugpy | `python -m debugpy.adapter` (stdio) |
+| Go | dlv | `dlv dap` (stdio) |
+| C/C++/Swift/Rust/Zig | lldb-dap | `lldb-dap` (stdio) |
+| C/C++/Rust/Zig | codelldb | stdio |
+| C/C++/Rust | gdb | via gdb's DAP mode where available |
+| JS/TS | js-debug | stdio |
+| .NET | netcoredbg | stdio |
+| Ruby | rdbg | stdio |
+| Kotlin | kotlin-debug-adapter | stdio |
+| PHP | php-debug-adapter | stdio |
+| Bash | bash-debug-adapter | stdio |
+| Dart/Flutter | dart debug adapter | `dart` (stdio) |
+| Elixir | elixir-ls debugger | stdio |
 
-If an adapter is missing, the install line is the fix — do not fall back to scraping a REPL.
+If the adapter is missing, use an available diagnostic or report the blocker rather than installing it automatically.
 
 ---
 
@@ -100,4 +100,4 @@ terminate
 quit
 ```
 
-Cleanup is part of the session: `terminate` the debuggee, `quit` the REPL, and journal any wrapper scripts you created per the skill's cleanup phase.
+Use `terminate` only for a task-owned debuggee. The client has no explicit detach command; for a borrowed target, use a client that supports safe detach rather than attaching here. Quit the REPL and follow [owned cleanup](../methodology/09-cleanup.md) for wrappers and adapter processes.

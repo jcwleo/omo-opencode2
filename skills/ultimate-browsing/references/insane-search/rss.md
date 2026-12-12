@@ -4,18 +4,12 @@
 
 ## 의존성
 
-```bash
-python3 -c "import feedparser" 2>/dev/null || pip install feedparser -q
-```
+파싱 예시는 이미 설치된 `feedparser`가 있을 때만 실행한다. 없다면 자동 설치하지 않는다.
 
 ## RSS 자동 발견
 
-Jina Reader JSON 모드로 사이트의 RSS URL을 자동 탐지:
-
-```bash
-curl -sH "Accept: application/json" "https://r.jina.ai/{URL}" | \
-  python3 -c "import sys,json; print(json.load(sys.stdin)['data'].get('external',{}).get('alternate',[]))"
-```
+공개 페이지에 게시된 피드 링크를 사용한다. 외부 리더가 이미 설정된 경우
+[Jina Reader](jina.md)의 공개 URL 제한과 출처 표기 규칙을 따른다.
 
 ## URL 변형으로 피드 탐색
 

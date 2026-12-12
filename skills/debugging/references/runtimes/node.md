@@ -4,7 +4,7 @@ Covers Node 18+, tsx, ts-node, Bun, Deno. Launch recipes, inspector protocol usa
 
 ---
 
-## Environment detection (Phase 0)
+## Environment detection
 
 ```bash
 node --version
@@ -42,7 +42,7 @@ The breakpoint list will happily display it, so you think it's set. It isn't.
 | **Chrome DevTools GUI** (`chrome://inspect`) | CLI not required, faster iteration | Not usable if user specifically asked for CLI |
 | **Debug the built `dist/` JS** | Source maps are working end-to-end | Requires `npm run build` on every source change |
 
-The `debugger;` statement is the most reliable. Journal the edit — revert at Phase 9.
+If you add `debugger;`, remove only that temporary hunk when finished.
 
 ---
 
@@ -72,7 +72,7 @@ node --inspect-brk=9229 --import tsx index.ts
 node --inspect=9229 --import tsx index.ts
 
 # If user prefers invoking tsx directly, this also works but is less explicit:
-NODE_OPTIONS='--inspect-brk=9229' npx tsx index.ts
+NODE_OPTIONS='--inspect-brk=9229' ./node_modules/.bin/tsx index.ts
 
 # ⚠️ tsx watch + inspector = inspector reloads per file change
 # Debug without watch:
@@ -90,13 +90,13 @@ node --inspect --loader ts-node/esm src/index.ts
 ### Bun (WebKit Inspector Protocol, NOT V8)
 
 ```bash
-bun --inspect src/index.ts                    # opens debug.bun.sh URL
+bun --inspect src/index.ts                    # starts the inspector
 bun --inspect-brk src/index.ts                # break on start
 bun --inspect-wait src/index.ts               # wait for attach
 bun test --inspect-brk                        # debug test runner
 ```
 
-**Critical**: Bun uses WebKit Inspector Protocol, not V8. `chrome://inspect` cannot connect directly. Use `debug.bun.sh` or the (currently buggy, per Bun docs) VS Code extension.
+Bun uses WebKit Inspector Protocol, not V8. Use an available compatible client on the isolated instance; keep the inspector URL private.
 
 ### Scripted V8 inspector / CDP attach
 
@@ -126,7 +126,7 @@ WebKit inspector protocol.
 ### Deno (native V8, Chrome DevTools / VS Code compatible)
 
 ```bash
-deno run --inspect-brk --allow-all src/main.ts
+deno run --inspect-brk src/main.ts
 deno test --inspect-brk --filter "auth"
 ```
 
@@ -173,7 +173,7 @@ restart                  restart the debuggee
 kill                     kill the debuggee
 ```
 
-**`exec('expr')` is the most powerful tool in this CLI** — it evaluates any JS in the paused frame and returns the value. Use it heavily.
+Prefer bounded expressions without side effects. Restart or terminate only a debuggee you started; detach from an existing authorized target.
 
 ---
 
@@ -184,17 +184,12 @@ At a breakpoint, these queries resolve most LLM / agent / async bugs in one line
 ```js
 // Agent / LLM state
 exec('this.agent.state.messages.length')
-exec('this.agent.state.messages.map(m => m.role)')
-exec('JSON.stringify(this.agent.state.messages.at(-1)).substring(0, 500)')
-exec('this.agent.state.messages.at(-1).errorMessage')      // silent-error sentinel
+exec('Boolean(this.agent.state.messages.at(-1)?.errorMessage)')
 exec('this.agent.state.messages.at(-1).stopReason')
 exec('JSON.stringify(this.agent.state.usage)')             // undefined / all-zero = failed call
-exec('this.agent.state.model.baseUrl')                     // catch hardcoded vs env-var
 
 // Env / config at runtime
-exec('process.env.RELEVANT_VAR')
-exec('Object.keys(process.env).filter(k => k.startsWith("ANTHROPIC"))')
-exec('this.config')
+exec('process.env.RELEVANT_VAR !== undefined')
 
 // Async / timing
 exec('Date.now() - this._turnStartedAt')
@@ -208,7 +203,6 @@ exec('res.headersSent')
 // What's actually running
 exec('process.version')
 exec('process.cwd()')
-exec('process.argv')
 ```
 
 ---
@@ -229,31 +223,13 @@ These are the patterns that most commonly look like success but aren't. Always c
 | Callback-style API where callback never fires | Error happened before callback scheduled |
 | Handler returns `res.json(...)` twice | Second call is silent on some Express versions |
 
-When you find one, add a temporary `console.error('[DEBUG]', ...)` to make it loud — journal it, revert at Phase 9.
+If targeted logging helps, record a non-sensitive status or branch marker, not request data or exception text. Remove the temporary hunk afterward.
 
 ---
 
 ## tmux session layout (two sessions, one purpose each)
 
-```bash
-# Long-running inspected process
-tmux new-session -d -s debug-server -c "$PWD"
-tmux send-keys -t debug-server 'node --inspect=9229 --import tsx index.ts' Enter
-
-# Interactive debugger client (separate pane for readability)
-tmux new-session -d -s debug-client -c "$PWD"
-tmux send-keys -t debug-client 'node inspect 127.0.0.1:9229' Enter
-
-# Non-blocking pane inspection from the outside
-tmux capture-pane -p -t debug-server -S -50
-```
-
-Journal both session names. Kill both at Phase 9:
-
-```bash
-tmux kill-session -t debug-server
-tmux kill-session -t debug-client
-```
+If a TTY is useful, use separate tmux sessions with unique names for the inspected process and the client. Close only sessions you started; avoid capturing panes with private data.
 
 ---
 
@@ -265,21 +241,10 @@ The user's preference for CLI is valid and should be respected. But you may reco
 - You need to watch many values simultaneously (GUI watch panel is faster to scan)
 - You're stepping through async-heavy code where CLI step semantics get murky across microtask boundaries
 
-Phrase as a note, not a request: "I can push through with `debugger;` statements in CLI. If we hit three or more of these in a row, switching to `chrome://inspect` GUI would cut cycle time in half — your call."
+Use an isolated browser session or stay with local CLI tools; do not reuse the user's browser profile.
 
 ---
 
-## Phase 9 cleanup specifics
+## Cleanup
 
-```bash
-# Revert source-level debug statements
-git diff | grep -E '(debugger;|console\.log\(.*DEBUG|\[ARBITER-DEBUG|\[DEBUG)'
-# Revert any matching files:
-git checkout <file>
-
-# Kill inspector-attached processes
-pkill -f 'node --inspect' || true
-pkill -f 'bun --inspect' || true
-pkill -f 'deno.*--inspect' || true
-lsof -iTCP:9229 -sTCP:LISTEN -nP 2>/dev/null
-```
+Follow [owned cleanup](../methodology/09-cleanup.md) for inspector sessions, listeners and temporary source hunks.

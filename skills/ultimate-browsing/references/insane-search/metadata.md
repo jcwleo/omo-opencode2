@@ -12,7 +12,7 @@
 대부분의 사이트가 소셜 공유용으로 삽입. 제목 + 설명 + 이미지 확보 가능.
 
 ```bash
-curl -sL -H "User-Agent: Mozilla/5.0 ..." "{URL}" | \
+curl -sL "{URL}" | \
   python3 -c "
 import sys, re
 html = sys.stdin.read()
@@ -109,8 +109,7 @@ print(decoded[:3000])
 메타데이터 추출은 **독립 방법이 아니라 보조 기법**이다.
 어떤 Phase에서든 HTML을 받으면 같이 실행:
 
-- Phase 1에서 curl로 HTML 받음 → JSON-LD도 추출
-- Phase 2에서 curl_cffi로 HTML 받음 → JSON-LD도 추출
-- Phase 3에서 Playwright로 DOM 받음 → `browser_evaluate`로 JSON-LD 추출
+- 이미 접근 가능한 공개 응답에서 JSON-LD를 추출한다.
+- 접근 거부나 로그인 화면의 메타데이터를 본문으로 취급하지 않는다.
 
 본문은 못 가져와도 JSON-LD에서 **상품 가격, 기사 요약, 프로필 정보**는 확보될 수 있다.

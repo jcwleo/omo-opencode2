@@ -2,20 +2,19 @@
 
 **https://frida.re**
 
-Frida injects a JavaScript engine into a running process and lets you intercept function calls, read arguments, patch return values, and trace execution without touching the binary on disk. **When static analysis in Ghidra shows you *what* a function does, Frida shows you what it does *right now*, with real inputs.** The two compose naturally: use Ghidra to find the target function and its offset, then use Frida to hook it and watch live traffic.
+Frida can observe function calls inside an authorized local process without changing the binary on disk. Use targeted hooks on synthetic fixtures to observe call counts, flags, or return codes.
 
 Choose Frida over Ghidra when you need runtime values (actual arguments, return codes, heap contents) or when the binary's control flow is too obfuscated for static analysis to resolve.
 
 ---
 
-## Install
+## Prerequisites
 
 ```bash
-pip install frida-tools            # Python 3 required
 frida --version                    # verify
 ```
 
-On macOS, attaching to another user's process needs root (`sudo frida ...`). SIP-protected system binaries (`/usr/bin/*`, `/usr/sbin/*`) are off-limits entirely. On Linux, you may need `ptrace` permissions: run as root or set `kernel.yama.ptrace_scope=0`.
+Use an existing installation. If permissions, SIP, or ptrace policy block attach, leave them unchanged and use other evidence.
 
 ---
 
@@ -23,8 +22,6 @@ On macOS, attaching to another user's process needs root (`sudo frida ...`). SIP
 
 ```bash
 frida-ps                         # list local processes
-frida-ps -U                      # USB-connected device (iOS/Android)
-frida-ps | grep -i target        # find your target by name
 ```
 
 ---
@@ -34,10 +31,7 @@ frida-ps | grep -i target        # find your target by name
 `frida-trace` auto-generates JavaScript handler stubs for every matched function. You don't write any code to start.
 
 ```bash
-frida-trace -p <pid> -i "recv*"                               # trace exported functions by glob
-frida-trace -p <pid> -m "-[NSURLSession dataTaskWithRequest:*]"  # Objective-C method
-frida-trace -U -p <pid> -j "com.example.App!login*"             # Java method (Android)
-frida-trace -f ./target -i "open"                               # spawn + trace from start
+frida-trace -f ./target -i "open"  # launch a local synthetic fixture from task-owned scratch
 ```
 
 Generated handler files land in `__handlers__/`. Each looks like:
@@ -46,8 +40,7 @@ Generated handler files land in `__handlers__/`. Each looks like:
 // __handlers__/libSystem.B.dylib/open.js
 {
   onEnter(log, args, state) {
-    // args[0] is the first argument (a pointer)
-    log(`open("${args[0].readUtf8String()}")`);
+    log("open called");
   },
   onLeave(log, retval, state) {
     log(`  => ${retval}`);
@@ -68,7 +61,6 @@ When `frida-trace` isn't enough, you write a JS agent and load it with `frida` o
 ```js
 // By exported symbol name
 const openPtr = Module.getExportByName(null, "open");  // null = any module
-const sslWritePtr = Module.getExportByName("libssl.so", "SSL_write");
 
 // By offset in a stripped binary (get the offset from Ghidra)
 const base = Module.getBaseAddress("target");
@@ -81,9 +73,8 @@ const funcPtr = base.add(0x1a3c);
 Interceptor.attach(openPtr, {
   onEnter(args) {
     // args[0], args[1], ... are NativePointer objects
-    const path = args[0].readUtf8String();
     const flags = args[1].toInt32();
-    send({ event: "open", path: path, flags: flags });
+    send({ event: "open", flags: flags });
   },
   onLeave(retval) {
     // retval is the return value as a NativePointer
@@ -92,24 +83,7 @@ Interceptor.attach(openPtr, {
 });
 ```
 
-### Read memory
-
-```js
-args[0].readUtf8String()          // read a UTF-8 C string from a pointer
-args[0].readCString()             // read a raw C string (stops at null)
-args[1].readByteArray(len)        // read len raw bytes (returns ArrayBuffer)
-```
-
-### Replace / stub a function
-
-```js
-// Force a function to always return 0 (e.g. bypass a license check)
-Interceptor.replace(checkLicensePtr, new NativeCallback(function () {
-  return 0;
-}, 'int', []));
-```
-
-Use `Interceptor.replace` sparingly. It changes program behavior, so always note in your journal that you patched something and why.
+Avoid raw argument or memory dumps. Keep diagnostic hooks observational.
 
 ---
 
@@ -136,7 +110,7 @@ script.load()
 
 try:
     sys.stdin.read()                 # block until Ctrl+C
-except KeyboardInterrupt:
+finally:
     session.detach()
 ```
 
@@ -176,7 +150,7 @@ const addr = Module.getBaseAddress("target").add(0x4a20);
 Interceptor.attach(addr, { /* ... */ });
 ```
 
-**A crashing target kills your session.** If the target segfaults or aborts, Frida's agent dies with it. Script a respawn loop on the Python side if you expect crashes.
+**A crashing target ends the session.** Record the relevant crash signal and verify the target identity before any new attach.
 
 **Thread safety.** `onEnter`/`onLeave` fire on multiple threads. Keep shared state to simple counters.
 
@@ -184,10 +158,4 @@ Interceptor.attach(addr, { /* ... */ });
 
 ## Cleanup
 
-```bash
-kill <pid>                         # kill any process you spawned with -f
-rm -rf __handlers__/               # remove generated handler stubs
-rm -f agent.js host.py             # remove session-specific scripts
-```
-
-Always note in your journal which processes you attached to and whether you replaced any functions. A forgotten `Interceptor.replace` in a long-running target will cause confusing behavior later.
+Detach through the session handle. Follow [owned cleanup](../methodology/09-cleanup.md) for helpers, generated handlers and any process you launched.

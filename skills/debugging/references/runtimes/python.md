@@ -4,7 +4,7 @@ Covers CPython 3.9+, pytest, asyncio, Django, FastAPI. Setup commands, attach me
 
 ---
 
-## Environment detection (Phase 0)
+## Environment detection
 
 ```bash
 # Which Python will actually run the code?
@@ -39,15 +39,15 @@ python -c 'import asyncio; print(asyncio.__version__)'
 | **`breakpoint()` inline** (Python 3.7+) | You can edit the source and restart. Most reliable. | Add `breakpoint()` to source. Run normally. It invokes `pdb` by default. |
 | **`python -m pdb <script>`** | No source edit desired. Breaks on entry. | `python -m pdb script.py arg1` |
 | **post-mortem `pdb.pm()`** | Exception already happened, you want to inspect state | In an exception-caught REPL: `import pdb; pdb.pm()` after the exception propagates |
-| **debugpy (remote / IDE)** | IDE attach, remote host, containerized process | `python -m debugpy --listen 5678 --wait-for-client script.py` then attach from VS Code / PyCharm |
+| **debugpy (IDE / DAP)** | Local IDE or adapter attach | `python -m debugpy --listen 127.0.0.1:5678 --wait-for-client script.py` |
 
 `debugpy` is a Debug Adapter Protocol (DAP) adapter, not merely an IDE convenience.
 Its listener exposes a machine-readable protocol that an agent or other client can drive
 programmatically; it is a better boundary for automation than the human-oriented pdb REPL.
 
 ```bash
-# Listen on the requested interface and wait before executing the script
-python -m debugpy --listen <host:port> --wait-for-client <script>
+# Listen on loopback and wait before executing the script
+python -m debugpy --listen 127.0.0.1:<port> --wait-for-client <script>
 ```
 
 Use a DAP client to send structured requests and receive structured stopped/continued
@@ -56,20 +56,15 @@ using it must screen-scrape output and parse a human-facing REPL.
 
 ### Prefer `ipdb` or `pudb` over plain `pdb` when available
 
-- **ipdb** — drop-in replacement with tab completion, syntax highlighting. `pip install ipdb`, then `PYTHONBREAKPOINT=ipdb.set_trace` or use `import ipdb; ipdb.set_trace()`.
-- **pudb** — full-screen TUI debugger, much faster to navigate stack/locals. `pip install pudb`, then `PYTHONBREAKPOINT=pudb.set_trace`.
+- **ipdb** — drop-in replacement with tab completion and syntax highlighting.
+- **pudb** — full-screen TUI debugger for navigating stack and locals.
 
-### Control `breakpoint()` globally
+### Scope `breakpoint()` to one run
 
 ```bash
 # Use ipdb instead of pdb
-export PYTHONBREAKPOINT=ipdb.set_trace
-
-# Disable all breakpoint() calls (useful to ship without removing them)
-export PYTHONBREAKPOINT=0
+PYTHONBREAKPOINT=ipdb.set_trace python script.py
 ```
-
-**Journal this env var** — unset at Phase 9.
 
 ---
 
@@ -176,12 +171,12 @@ To catch these, set `loop.set_exception_handler(...)` or upgrade to Python 3.12+
 
 ---
 
-## debugpy — remote / IDE / container attach
+## debugpy — local IDE attach
 
 Listen and wait for attach:
 
 ```bash
-python -m debugpy --listen 0.0.0.0:5678 --wait-for-client script.py
+python -m debugpy --listen 127.0.0.1:5678 --wait-for-client script.py
 ```
 
 Attach from VS Code:
@@ -203,7 +198,7 @@ debugpy.wait_for_client()  # blocks until attached
 debugpy.breakpoint()        # programmatic breakpoint
 ```
 
-**Journal**: the port (5678) and the listener file — unset at Phase 9.
+Use an available loopback port on a task-owned instance.
 
 ---
 
@@ -212,12 +207,12 @@ debugpy.breakpoint()        # programmatic breakpoint
 When the problem is performance or a hang (not a crash), don't attach pdb — it alters timing. Use a sampling profiler that attaches to the running process:
 
 ```bash
-# py-spy — production-safe, zero code change, works on running process
-py-spy top --pid <pid>                       # live top-like view
-py-spy record -o profile.svg --pid <pid>     # flamegraph
-py-spy dump --pid <pid>                      # stack traces of all threads right now
+# Use an authorized local target; $scratch is task-owned.
+py-spy top --pid <verified-pid>
+py-spy record -o "$scratch/profile.svg" --pid <verified-pid>
+py-spy dump --pid <verified-pid>
 
-# memray — memory allocation tracking
+# memray — run from task-owned scratch using a local fixture
 memray run script.py
 memray flamegraph output.bin
 memray stats output.bin
@@ -229,7 +224,7 @@ memray stats output.bin
 
 ## Silent-failure patterns in Python
 
-Add these to Phase 8's silent-failure check:
+Consider these patterns when they match the failure:
 
 | Pattern | Why it's silent |
 |---|---|
@@ -244,18 +239,6 @@ Add these to Phase 8's silent-failure check:
 
 ---
 
-## Phase 9 cleanup specifics
+## Cleanup
 
-```bash
-# Remove breakpoint() / ipdb / pudb lines from source
-git diff | grep -E '(breakpoint\(\)|import ipdb|import pudb|import pdb; pdb\.set_trace)'
-# If the above has output, revert those files:
-git checkout <file>
-
-# Unset the global breakpoint override
-unset PYTHONBREAKPOINT
-
-# Kill any leftover debugpy listeners
-pkill -f 'debugpy' || true
-lsof -iTCP:5678 -sTCP:LISTEN -nP 2>/dev/null    # confirm free
-```
+Follow [owned cleanup](../methodology/09-cleanup.md) for debugpy, profiler output, and any breakpoint hunks you added.

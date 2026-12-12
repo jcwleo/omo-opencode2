@@ -4,7 +4,7 @@ Covers goroutines, `dlv` (Delve), `pprof`, the race detector, and the fact that 
 
 ---
 
-## Environment detection (Phase 0)
+## Environment detection
 
 ```bash
 go version
@@ -40,10 +40,10 @@ dlv test ./internal/handler/           # enters the test package under debug
 dlv exec ./bin/myserver
 
 # Attach to a running process
-dlv attach $(pgrep myserver)
+dlv attach <verified-pid>
 
 # Delve's JSON-RPC API (IDE / remote attach) — default port 2345
-dlv debug --headless --listen=:2345 --api-version=2 ./cmd/server
+dlv debug --headless --listen=127.0.0.1:2345 --api-version=2 ./cmd/server
 ```
 
 Delve exposes two distinct machine-readable interfaces:
@@ -65,12 +65,12 @@ an interactive `(dlv)` session.
 The compiler inlines and optimizes aggressively in normal builds, which makes stepping confusing. For serious debugging:
 
 ```bash
-go build -gcflags="all=-N -l" -o ./bin/server ./cmd/server
+go build -gcflags="all=-N -l" -o "$scratch/server" ./cmd/server
 # -N disables optimization
 # -l disables inlining
 ```
 
-Then `dlv exec ./bin/server`.
+Then `dlv exec "$scratch/server"` from the same session. Use a private, task-owned `$scratch`.
 
 ### Essential dlv commands
 
@@ -126,13 +126,12 @@ Common patterns:
 // With recovery, they're silent unless explicitly logged:
 defer func() {
     if r := recover(); r != nil {
-        log.Printf("recovered panic: %v\n%s", r, debug.Stack())   // GOOD
-        // log.Printf("recovered")                                  // BAD — silent
+        log.Printf("recovered panic type: %T", r)
     }
 }()
 ```
 
-**Always check for silent recovers** in Phase 8. Grep:
+When silent recovery matches the symptom, look for it:
 ```bash
 rg 'recover\(\)' --type go
 ```
@@ -141,7 +140,7 @@ And inspect each site for whether the panic is actually surfaced.
 
 ---
 
-## Race detector — ALWAYS run when the bug is intermittent
+## Race detector for suspected data races
 
 ```bash
 go test -race ./...
@@ -149,7 +148,7 @@ go run -race ./cmd/server
 go build -race ./cmd/server
 ```
 
-The race detector wraps memory accesses and catches concurrent read/write without synchronization. **Run this before attaching dlv** if intermittency is involved — it often finds the bug directly.
+The race detector can distinguish an unsynchronized access from other kinds of intermittence.
 
 Output shape:
 ```
@@ -247,20 +246,6 @@ Useful for diagnosing GC pressure, goroutine starvation, or memory pattern issue
 
 ---
 
-## Phase 9 cleanup specifics
+## Cleanup
 
-```bash
-# Kill dlv sessions
-pkill -f 'dlv' || true
-lsof -iTCP:2345 -sTCP:LISTEN -nP 2>/dev/null      # dlv default
-
-# Kill pprof HTTP endpoint if you started it just for this session
-lsof -iTCP:6060 -sTCP:LISTEN -nP 2>/dev/null
-
-# Revert any `fmt.Println("DEBUG: ...")` or `log.Printf("DEBUG: ...")` additions
-git diff | grep -E '(fmt\.Println\("DEBUG|log\.Printf\("DEBUG|println!)'
-git checkout <file>
-
-# Unset env vars
-unset GODEBUG
-```
+Follow [owned cleanup](../methodology/09-cleanup.md) for Delve, pprof output and listeners, and temporary instrumentation. Write temporary builds and profiles only to task-owned scratch paths.

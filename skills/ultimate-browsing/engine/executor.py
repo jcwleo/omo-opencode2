@@ -5,16 +5,15 @@ punch through (JS challenge, real-TLS detection), this module routes to the
 right browser executor based on the profile's `capabilities_needed` tags:
 
     needs_real_tls_stack + needs_js_exec  → playwright_real_chrome.js
-    needs_js_exec only                    → Playwright MCP (if available)
+    needs_js_exec only                    → unsupported MCP profile entry
     needs_mobile_context (+ real_tls)     → playwright_mobile_chrome.js
 
 The JS templates live in `engine/templates/` and accept only generic
 parameters ({{url}}, {{waitSelector}}, {{profileDir}}, {{device}}). No
 site-specific logic.
 
-Playwright MCP invocation requires caller's tool access; this module
-provides the subprocess path for local JS templates but only stubs the MCP
-path (MCP must be driven from the Claude session itself).
+This module provides a subprocess path for local JS templates only. MCP
+executor names from the pinned profiles are unsupported.
 """
 from __future__ import annotations
 
@@ -60,7 +59,7 @@ def _pick_executor(capabilities: list[str], device_class: str) -> str:
     return "playwright_real_chrome"  # safest general fallback
 
 
-def _run_node_template(template: str, args: dict, timeout: int = 90) -> tuple[int, str, str]:
+def _run_node_template(template: str, args: dict[str, str | int], timeout: int = 90) -> tuple[int, str, str]:
     """Run a Node.js template with args as JSON on stdin.
 
     Template convention: reads `process.stdin` → JSON → runs fetch → writes
@@ -112,7 +111,6 @@ def run_playwright_fallback(
     success_selectors: Optional[list[str]] = None,
     device_class: str = "auto",
     timeout: int = 90,
-    profile_dir: Optional[str] = None,
     force_executor: Optional[str] = None,
 ) -> tuple[Attempt, str]:
     """Invoke the appropriate Playwright executor.
@@ -139,10 +137,7 @@ def run_playwright_fallback(
     )
 
     if choice.startswith("playwright_mcp"):
-        att.error = (
-            "Playwright MCP must be invoked from the Claude session — "
-            "call mcp__playwright__* tools directly instead of fetch_chain."
-        )
+        att.error = "This engine does not provide an MCP executor."
         att.verdict = Verdict.UNKNOWN.value
         att.elapsed_s = round(time.time() - t0, 3)
         return att, ""
@@ -164,9 +159,8 @@ def run_playwright_fallback(
         att.elapsed_s = round(time.time() - t0, 3)
         return att, ""
 
-    args: dict = {
+    args: dict[str, str | int] = {
         "url": url,
-        "profileDir": profile_dir or os.path.join(tempfile.gettempdir(), ".insane_pw_profile"),
         "timeout": timeout * 1000,
     }
     if choice == "playwright_mobile_chrome":
@@ -174,7 +168,9 @@ def run_playwright_fallback(
     if success_selectors:
         args["waitSelector"] = success_selectors[0]
 
-    rc, stdout, stderr = _run_node_template(template, args, timeout=timeout + 10)
+    with tempfile.TemporaryDirectory(prefix="insane-pw-") as profile_dir:
+        args["profileDir"] = profile_dir
+        rc, stdout, stderr = _run_node_template(template, args, timeout=timeout + 10)
     att.elapsed_s = round(time.time() - t0, 3)
 
     if rc != 0 or not stdout:

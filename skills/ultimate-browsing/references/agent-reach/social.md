@@ -2,113 +2,20 @@
 
 小红书、抖音、Twitter/X、微博、B站、V2EX、Reddit。
 
-## 小红书 / XiaoHongShu (xhs-cli)
+只使用已配置并支持公开读取的渠道。需要浏览器登录或访问被拒绝时停止。
 
-### 稳定可用的命令
+## 小红书 / 抖音
 
-```bash
-# 搜索笔记（推荐入口）
-xhs search "query"
+使用当前会话已配置且明确支持公开读取的工具。只用工具发现中列明的名称和参数，
+不使用会从浏览器提取会话的工具。遇到限流、登录或验证码时停止。
 
-# 阅读笔记详情（必须用搜索结果中的 URL 或 ID，不能裸 note_id）
-xhs read NOTE_ID_OR_URL
+## Twitter/X
 
-# 查看评论
-xhs comments NOTE_ID_OR_URL
-
-# 浏览热门
-xhs hot
-
-# 推荐 feed
-xhs feed
-```
-
-### 已知不稳定的命令（v0.6.4）
-
-```bash
-# 以下命令当前可能返回 API error，谨慎使用：
-xhs user USER_ID          # 可能返回 {code: -1}
-xhs user-posts USER_ID    # 可能返回 {code: -1}
-xhs favorites              # 可能返回 API error
-```
-
-### 重要注意事项
-
-> **安装**: `pipx install xiaohongshu-cli`，然后 `xhs login`（自动从浏览器提取 Cookie）。
->
-> **签名令牌限制**: 小红书强制每个 note 携带一个签名令牌，**不能直接用裸 note_id 去读**。正确流程是：先 `xhs search` 或 `xhs feed` 获取结果，再用结果中的 URL/ID 去 `xhs read`。直接构造 note_id 会被拦截。
->
-> **频率控制**: 高频请求（批量搜索、深翻评论）会触发验证码，这是平台限制无法绕过。建议每次操作间隔 2-3 秒。
->
-> **POST 操作**: 发帖(post)、评论(comment)、点赞(like) 等写操作在 v0.6.4 已修复签名问题 (PR [#19](https://github.com/jackwener/xiaohongshu-cli/pull/19))，可正常使用。
-
-## 抖音 / Douyin
-
-```bash
-# 解析视频信息
-mcporter call 'douyin.parse_douyin_video_info(share_link: "https://v.douyin.com/xxx/")'
-
-# 获取无水印下载链接
-mcporter call 'douyin.get_douyin_download_link(share_link: "https://v.douyin.com/xxx/")'
-
-# 提取视频文案
-mcporter call 'douyin.extract_douyin_text(share_link: "https://v.douyin.com/xxx/")'
-```
-
-> **无需登录**
-
-## Twitter/X (twitter-cli)
-
-### 稳定命令
-
-```bash
-# 首页时间线（最稳定）
-twitter feed -n 20
-
-# 读取单条推文（含回复）
-twitter tweet URL_OR_ID
-
-# 读取长文 / X Article
-twitter article URL_OR_ID
-
-# 用户时间线
-twitter user-posts @username -n 20
-
-# 用户资料
-twitter user @username
-```
-
-### 可能不稳定的命令
-
-```bash
-# 搜索推文（Twitter 频繁改 GraphQL 端点，可能 404）
-twitter search "query" -n 10
-# 如果 search 返回 404，升级 twitter-cli：pipx upgrade twitter-cli
-
-# likes（2024 年后只能看自己的，平台限制）
-twitter likes
-```
-
-### 重要注意事项
-
-> **安装**: `pipx install twitter-cli`（确保 v0.8.5+）
->
-> **认证**: 如果你有访问权限，导出 Twitter 会话 Cookie 后，把 auth-token 与 ct0 两个值设置为 twitter-cli 文档所要求的认证环境变量。自动提取在 SSH/Docker/无头环境不可用。
->
-> **IP 风控**: 不要在 VPS/数据中心 IP 上频繁调用，尤其是 followers/following，有封号风险。使用住宅代理或本地环境。
->
-> **search 可能失效**: Twitter 频繁修改 GraphQL API，search 命令可能随时返回 404。如遇到，先 `pipx upgrade twitter-cli`。如果最新版仍不行，说明上游还没跟上 Twitter 的改动，用 `twitter feed` 替代。
->
-> **输出格式**: 建议用 `--yaml` 或 `--json` 获得结构化输出，对 AI agent 更友好。
+使用 [公开搜索或嵌入接口](../insane-search/twitter.md)，不要使用依赖浏览器会话的 CLI。
 
 ## 微博 / Weibo
 
-```bash
-# 使用 Jina Reader 读取
-curl -s "https://r.jina.ai/https://weibo.com/USER_ID/POST_ID"
-```
-
-> 微博主要通过网页抓取，推荐使用通用网页读取方式。
+使用已配置的 [公开网页读取器](web.md)，不要发送需要登录的链接。
 
 ## B站 / Bilibili
 
@@ -117,10 +24,10 @@ curl -s "https://r.jina.ai/https://weibo.com/USER_ID/POST_ID"
 yt-dlp --dump-json "https://www.bilibili.com/video/BVxxx"
 
 # 下载字幕
-yt-dlp --write-sub --write-auto-sub --sub-lang "zh-Hans,zh,en" --convert-subs vtt --skip-download -o "/tmp/%(id)s" "URL"
+yt-dlp --write-sub --write-auto-sub --sub-lang "zh-Hans,zh,en" --convert-subs vtt --skip-download -o "$TASK_TMP/%(id)s" "URL"
 ```
 
-> **注意**: 服务器 IP 可能遇到 412 错误。使用 `--cookies-from-browser chrome` 或配置代理。
+> `TASK_TMP` 是本次任务专用临时目录。遇到 412 或认证要求时停止，不导入浏览器会话或切换代理。
 
 ## V2EX (公开 API)
 
@@ -202,6 +109,4 @@ rdt popular --limit 10
 rdt all --limit 10
 ```
 
-> **安装**: `pipx install rdt-cli`（确保 v0.4.2+）。无需登录即可搜索和阅读。
-> 需要登录的功能：`rdt feed --subs-only`（订阅列表）、`rdt saved`（收藏）。
-> 建议使用 `--yaml` 输出，对 AI agent 更友好。
+> 只使用已配置的公开读取功能。

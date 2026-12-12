@@ -4,6 +4,10 @@
 > 2026-08-09 실측 probe 기준으로 정렬. 각 경로는 생명 주기가 짧다 — 이 파일도
 > 90일마다 재검증 대상. (당일 probe: 기존 기대 경로 6개 중 4개 사망 또는 스텁 반환.)
 
+공개 URL만 아카이브 서비스에 보낸다. 원본 URL과 실제 스냅샷 URL, 아카이브가
+기록한 캡처 날짜를 함께 인용한다. 조회일을 스냅샷 날짜로 쓰지 않는다. 인증 정보가
+있는 URL이나 비공개 페이지, 쿠키는 외부 서비스로 보내지 않는다.
+
 ## 의존성
 
 없음 (curl만 사용). 수동 경로이며, 자동화는 엔진 Phase 2.5(`engine/surrogates.yaml`)가 담당한다.
@@ -38,23 +42,8 @@ curl -sL "https://web.archive.org/web/{timestamp}/{URL}"
 
 ## 2. archive.today — 2순위
 
-사용자 제출 아카이브. 페이월 기사, 삭제된 콘텐츠에 특히 유용.
-**2026-08 probe: 429 rate-limit이 잦고 도메인이 수시로 회전** (archive.ph → archive.md 관찰).
-하나가 차단되면 다른 도메인을 순회한다 (엔진 `host_rotation`과 동일 패턴).
-
-```bash
-# 최신 스냅샷 조회 — 도메인 회전은 필수 경로, 예외 처리 아님
-for domain in archive.ph archive.md archive.li archive.is; do
-  resp=$(curl -sL -o /dev/null -w "%{http_code}" "https://$domain/newest/{URL}")
-  if [ "$resp" = "200" ] || [ "$resp" = "302" ]; then
-    echo "성공: https://$domain/newest/{URL}"
-    curl -sL "https://$domain/newest/{URL}"
-    break
-  fi
-done
-```
-
-**주의**: 429 응답에도 수 KB 본문이 딸려 오므로 상태코드 대신 본문 검증이 필요하다.
+이미 공개된 사본의 본문과 캡처 날짜를 확인한다. **2026-08 probe에서 429가 관찰되었다.**
+한 경로가 접근을 거부하거나 제한하면 도메인을 바꿔 재시도하지 않는다.
 
 ## 3. AMP 캐시 — 강등 (사실상 무용)
 
@@ -78,7 +67,7 @@ done
 
 ```
 1. Wayback available API → 스냅샷 URL + 타임스탬프 (provenance까지 확보)
-2. archive.today 도메인 회전 (429 대비, 본문 검증 필수)
+2. 공개된 archive.today 스냅샷 (본문과 캡처 날짜 검증)
 3. AMP 캐시: 시도하지 않음 (redirect stub → 원본으로 회귀)
 4. Google Cache: 시도하지 않음 (사망, 검색 인터스티셜 반환)
 ```

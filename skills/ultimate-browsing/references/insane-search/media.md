@@ -11,9 +11,11 @@ which yt-dlp || python3 -m yt_dlp --version
 
 - `yt-dlp` 명령어가 PATH에 있으면 그대로 사용
 - 없으면 `python3 -m yt_dlp`로 대체 (아래 모든 명령어에서 치환)
-- 미설치 시: `pip install yt-dlp`
+- 미설치 시 자동 설치하지 말고 사용 불가를 보고한다.
 
 ## 핵심 명령어 (모든 지원 사이트 공통)
+
+`TASK_TMP`는 이번 작업용으로 새로 만든 디렉터리다. 작업 후 해당 디렉터리만 정리한다.
 
 ### 메타데이터 추출 (가장 범용)
 
@@ -27,8 +29,8 @@ title, uploader, duration, view_count, description, tags 등 구조화 JSON 반�
 ### 자막 추출
 
 ```bash
-yt-dlp --write-sub --write-auto-sub --sub-lang "en,ko" --skip-download -o "/tmp/%(id)s" "URL"
-cat /tmp/VIDEO_ID.*.vtt
+yt-dlp --write-sub --write-auto-sub --sub-lang "en,ko" --skip-download -o "$TASK_TMP/%(id)s" "URL"
+cat "$TASK_TMP"/VIDEO_ID.*.vtt
 ```
 
 YouTube는 100개 언어 자동자막 지원. 다른 사이트는 자체 자막 제공 시에만 동작.
@@ -62,7 +64,7 @@ title, id, url, duration 반환. 채널 전체 영상 목록을 초고속 수집
 ```bash
 yt-dlp --write-comments --skip-download --write-info-json \
   --extractor-args "youtube:max_comments=20" \
-  -o "/tmp/%(id)s" "URL"
+  -o "$TASK_TMP/%(id)s" "URL"
 ```
 
 ## 지원 플랫폼 카테고리
@@ -119,5 +121,5 @@ yt-dlp --write-comments --skip-download --write-info-json \
 
 - 자동 생성 자막은 행간 중복 → 후처리 필요
 - generic extractor는 성공률 ~30% — 전용 extractor 있는 사이트 우선
-- 페이월/로그인 사이트는 대부분 실패
+- 페이월, 로그인, OTP, CAPTCHA 또는 접근 거부가 나오면 중단한다.
 - `--dump-json`이 가장 안전한 범용 명령 (다운로드 없음, 메타데이터만)

@@ -17,23 +17,14 @@
 | 网页/文章/公众号/RSS | web | [web.md](web.md) |
 | YouTube/B站/播客字幕 | video | [video.md](video.md) |
 
-## 零配置快速命令
+## 已配置工具的公开读取示例
 
 ```bash
-# Exa 网页搜索
-mcporter call 'exa.web_search_exa(query: "query", numResults: 5)'
-
-# 通用网页阅读
-curl -s "https://r.jina.ai/URL"
-
 # GitHub 搜索
 gh search repos "query" --sort stars --limit 10
 
-# Twitter 搜索
-twitter search "query" --limit 10
-
 # YouTube/B站字幕
-yt-dlp --write-sub --skip-download -o "/tmp/%(id)s" "URL"
+yt-dlp --write-sub --skip-download -o "$TASK_TMP/%(id)s" "URL"
 
 # Reddit 搜索
 rdt search "query" --limit 10
@@ -45,19 +36,9 @@ rdt read POST_ID
 curl -s "https://www.v2ex.com/api/topics/hot.json" -H "User-Agent: agent-reach/1.0"
 ```
 
-## 环境检查
-
-```bash
-# 检查可用 channel
-agent-reach doctor
-
-# 查看所有 MCP 服务
-mcporter_list_servers()
-```
-
 ## 工作区规则
 
-**不要在 agent workspace 创建文件。** 使用 `/tmp/` 存放临时输出。
+将 `TASK_TMP` 指向为本次任务新建的专用目录。完成后只清理该目录。
 
 ## 详细文档
 
@@ -72,7 +53,6 @@ mcporter_list_servers()
 
 ## 配置渠道
 
-如果某个 channel 需要配置，获取安装指南：
-https://raw.githubusercontent.com/Panniantong/agent-reach/main/docs/install.md
-
-用户只需提供 cookies，其他配置由 agent 完成。
+只使用当前会话已配置、可用的工具。缺少配置时停止并报告，不安装或登录。
+不要要求用户提供 cookies、令牌或验证码，也不要将会话状态传给第三方。
+访问被拒绝、限流或出现验证码时，不要尝试绕过。
