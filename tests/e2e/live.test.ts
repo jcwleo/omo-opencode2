@@ -426,7 +426,7 @@ describe(`ulw-execute continuation on ${MODEL}`, () => {
         2,
       )}\n`,
     )
-    await box.run(session, "Reply with exactly the word ready.", { model: MODEL })
+    await box.run(session, "Resume ulw-execute e2e. Reply with exactly the word ready.", { model: MODEL })
     await waitFor(
       "the continuation turns to create done.txt and check the box",
       () => (box.file("done.txt")?.trim() === "ok" && box.file(".omo/plans/e2e.md")?.includes("- [x] 1.") ? true : undefined),

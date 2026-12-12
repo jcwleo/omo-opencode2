@@ -9938,19 +9938,14 @@ function parsePlanChecklist(markdown) {
   if (!hasStructuredSection(lines)) {
     return parseSimpleChecklist(lines);
   }
-  const structuredPlan = parseStructuredPlan(lines);
-  if (structuredPlan.checklist.total === 0 && structuredPlan.hasUntrackedTopLevelCheckbox) {
-    return parseSimpleChecklist(lines);
-  }
-  return structuredPlan.checklist;
+  return parseStructuredPlan(lines);
 }
 function parseStructuredPlan(lines) {
   let completed = 0;
+  let blocked = 0;
   let remaining = 0;
   let total = 0;
   let nextTaskLabel = null;
-  let nextTask = null;
-  let hasUntrackedTopLevelCheckbox = false;
   let section = "other";
   let fence = null;
   for (const line of lines) {
@@ -9970,9 +9965,6 @@ function parseStructuredPlan(lines) {
       continue;
     }
     if (section === "other") {
-      if (parseSimpleTopLevelCheckbox(line) !== null) {
-        hasUntrackedTopLevelCheckbox = true;
-      }
       continue;
     }
     const checkbox = parseStructuredTopLevelCheckbox(line, section);
@@ -9984,28 +9976,20 @@ function parseStructuredPlan(lines) {
       completed += 1;
       continue;
     }
-    if (checkbox.status === "in-progress") {
+    if (checkbox.status === "blocked") {
+      blocked += 1;
       continue;
     }
     remaining += 1;
     if (nextTaskLabel === null) {
       nextTaskLabel = checkbox.label;
-      nextTask = checkbox.task;
     }
   }
-  return {
-    checklist: {
-      completed,
-      remaining,
-      total,
-      nextTaskLabel
-    },
-    nextTask,
-    hasUntrackedTopLevelCheckbox
-  };
+  return { completed, blocked, remaining, total, nextTaskLabel };
 }
 function parseSimpleChecklist(lines) {
   let completed = 0;
+  let blocked = 0;
   let remaining = 0;
   let total = 0;
   let nextTaskLabel = null;
@@ -10031,7 +10015,8 @@ function parseSimpleChecklist(lines) {
       completed += 1;
       continue;
     }
-    if (checkbox.status === "in-progress") {
+    if (checkbox.status === "blocked") {
+      blocked += 1;
       continue;
     }
     remaining += 1;
@@ -10039,7 +10024,7 @@ function parseSimpleChecklist(lines) {
       nextTaskLabel = checkbox.label;
     }
   }
-  return { completed, remaining, total, nextTaskLabel };
+  return { completed, blocked, remaining, total, nextTaskLabel };
 }
 function parseSimpleTopLevelCheckbox(line) {
   const match = line.match(SIMPLE_CHECKBOX_PATTERN);
@@ -10054,7 +10039,7 @@ function parseCheckboxStatus(marker) {
   if (marker.toLowerCase() === "x") {
     return "done";
   }
-  return marker === "~" ? "in-progress" : "open";
+  return marker === "~" ? "blocked" : "open";
 }
 function hasStructuredSection(lines) {
   let fence = null;
@@ -10114,7 +10099,7 @@ function buildTaskRef(section, label) {
   };
 }
 function emptyChecklist() {
-  return { completed: 0, remaining: 0, total: 0, nextTaskLabel: null };
+  return { completed: 0, blocked: 0, remaining: 0, total: 0, nextTaskLabel: null };
 }
 // ../omo-fork/oh-my-openagent/packages/boulder-state/src/storage/path.ts
 import { existsSync as existsSync9 } from "fs";
@@ -10279,7 +10264,7 @@ function getBoulderWorks(state) {
   }
   return [buildWorkFromMirror(state)];
 }
-function getWorkForSession(directory, sessionId) {
+function getWorkForSession(directory, sessionId, matchesTarget) {
   const state = readBoulderState(directory);
   if (!state) {
     return null;
@@ -10287,7 +10272,8 @@ function getWorkForSession(directory, sessionId) {
   const normalizedSessionId = normalizeSessionId(sessionId);
   let newestWork = null;
   let newestWorkMs = 0;
-  for (const work of getBoulderWorks(state)) {
+  const works = getBoulderWorks(state);
+  for (const work of works) {
     if (!work.session_ids.includes(normalizedSessionId)) {
       continue;
     }
@@ -10297,10 +10283,11 @@ function getWorkForSession(directory, sessionId) {
       newestWorkMs = workMs;
     }
   }
-  if (newestWork) {
-    return newestWork;
+  if (matchesTarget) {
+    const matches = works.filter(matchesTarget);
+    return matches.length === 1 && matches[0] === newestWork ? newestWork : null;
   }
-  return state.session_ids.includes(normalizedSessionId) ? buildWorkFromMirror(state) : null;
+  return newestWork ?? (state.session_ids.includes(normalizedSessionId) ? buildWorkFromMirror(state) : null);
 }
 // ../omo-fork/oh-my-openagent/packages/boulder-state/src/storage/stale-work.ts
 var DEFAULT_STALE_WORK_THRESHOLD_MS = 6 * 60 * 60 * 1000;

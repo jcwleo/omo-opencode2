@@ -91,7 +91,7 @@ export interface BoulderWork {
   readonly updated_at?: string
   readonly worktree_path?: string | null
 }
-export declare function getWorkForSession(directory: string, sessionId: string): BoulderWork | null
+export declare function getWorkForSession(directory: string, sessionId: string, matchesTarget?: (work: BoulderWork) => boolean): BoulderWork | null
 export declare function resolveBoulderPlanPathForWork(directory: string, work: BoulderWork): string
 export interface OmoMemoryReflectionSettings {
   readonly enabled: boolean
@@ -189,6 +189,7 @@ export declare function renderProjectedChangesLine(changes: ProjectedChanges, pi
 
 export declare function getPlanChecklist(planPath: string): {
   readonly completed: number
+  readonly blocked: number
   readonly remaining: number
   readonly total: number
   readonly nextTaskLabel: string | null
