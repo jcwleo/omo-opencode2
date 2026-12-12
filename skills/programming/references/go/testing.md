@@ -393,13 +393,11 @@ benchstat bench.txt   # statistical comparison
 
 Always `-count=10` for stable means. `-benchmem` reports allocations. A 5%-slower benchmark in one run is noise; 10 runs + benchstat tells you what is real.
 
-To compare before/after a change:
+To compare before/after a change, run the baseline and candidate in separate checkouts so neither run modifies the active working tree:
 
 ```bash
-git stash
-go test -bench=. -count=10 ./... > before.txt
-git stash pop
-go test -bench=. -count=10 ./... > after.txt
+(cd "$BASELINE_CHECKOUT" && go test -bench=. -count=10 ./...) > before.txt
+(cd "$CANDIDATE_CHECKOUT" && go test -bench=. -count=10 ./...) > after.txt
 benchstat before.txt after.txt
 ```
 

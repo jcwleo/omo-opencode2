@@ -410,7 +410,7 @@ use scopeguard::{guard, ScopeGuard};
 use std::fs;
 
 fn create_and_process(path: &str) -> std::io::Result<()> {
-    let file = fs::File::create(path)?;
+    let file = fs::OpenOptions::new().write(true).create_new(true).open(path)?;
     // If anything below fails, clean up the file.
     // This is exactly Zig's errdefer.
     let cleanup = guard((), |()| {
@@ -455,7 +455,7 @@ struct TempFile { path: std::path::PathBuf }
 impl TempFile {
     fn new(path: impl Into<std::path::PathBuf>) -> std::io::Result<Self> {
         let path = path.into();
-        std::fs::File::create(&path)?;
+        std::fs::OpenOptions::new().write(true).create_new(true).open(&path)?;
         Ok(Self { path })
     }
 }
@@ -469,8 +469,9 @@ impl Drop for TempFile {
     }
 }
 
-// Usage: file is auto-cleaned when `tmp` goes out of scope.
-let tmp = TempFile::new("/tmp/scratch.dat")?;
+// Only guard a new file in a directory owned exclusively by this task.
+let dir = tempfile::tempdir()?;
+let tmp = TempFile::new(dir.path().join("scratch.dat"))?;
 ```
 
 ### Drop Order Is Part of the Contract

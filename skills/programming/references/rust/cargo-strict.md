@@ -170,7 +170,6 @@ Most options come from stable rustfmt. `imports_granularity` and `group_imports`
 # Reduce cognitive load thresholds.
 cognitive-complexity-threshold = 25
 type-complexity-threshold = 250
-too-many-arguments-threshold = 3   # SKILL.md Smell 2: more than 3 parameters is a smell
 too-many-lines-threshold = 100
 
 # msrv - keeps clippy from suggesting features past our MSRV
@@ -340,10 +339,11 @@ cargo install cargo-nextest cargo-machete cargo-deny cargo-edit cargo-watch
 rustup install nightly
 rustup component add miri --toolchain nightly
 # drop the configs above
-git add . && git commit -m "chore: bootstrap strict toolchain"
 ```
 
-After every change:
+Review the generated files before staging or committing them.
+
+Run checks for the affected code locally; use the full gate for CI or when the change spans the workspace:
 
 ```bash
 cargo fmt --all -- --check && \

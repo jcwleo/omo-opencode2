@@ -2,9 +2,9 @@
 
 LLM-neutral skill for **AST-aware search and rewrite** across 25 languages. Wraps the [`ast-grep`](https://ast-grep.github.io/) (`sg`) CLI with offline pattern validation, the two-pass write trick, binary auto-resolution, and a per-OS installer.
 
-Same shape as [`web-fetch`](https://github.com/code-yeongyu/web-fetch) and [`web-search`](https://github.com/code-yeongyu/web-search), packaged as a standalone skill that any Bash-capable agent (Claude Code, OpenCode, pi, hermes, openclaw) can load.
-
 ## Install
+
+If the CLI is missing, agents must obtain the user's permission before installing or downloading anything. For manual installation:
 
 ```bash
 git clone https://github.com/code-yeongyu/ast-grep-skill ~/.agents/skills/ast-grep
@@ -19,12 +19,6 @@ That is it. The wrapper script is single-file Python 3 stdlib; no `pip install` 
 ln -s /path/to/your/clone ~/.agents/skills/ast-grep
 ```
 
-### Other agents
-
-- **Claude Code / OpenCode**: drop the directory under `~/.agents/skills/` (or `~/.config/opencode/skills/`) and the skill auto-registers via the `name` + `description` in `SKILL.md` frontmatter.
-- **pi (`~/.senpi/agent`)**: not a `pi` extension — this is a skill. Pi consumes skills via `~/.agents/skills/` symlinks; the actual `pi-ast-grep` extension is at <https://github.com/code-yeongyu/pi-extensions>.
-- **Direct CLI use**: `python3 ~/.agents/skills/ast-grep/scripts/ast_grep_helper.py <subcommand>`.
-
 ## Usage
 
 ```bash
@@ -34,7 +28,7 @@ python3 scripts/ast_grep_helper.py search 'console.log($MSG)' src/ --lang ts
 # Rewrite (dry-run preview by default)
 python3 scripts/ast_grep_helper.py replace 'console.log($MSG)' 'logger.info($MSG)' src/ --lang ts
 
-# Apply the rewrite (two-pass: preview JSON + then --update-all)
+# Apply only after inspecting the separate preview above, then check the actual diff
 python3 scripts/ast_grep_helper.py replace 'console.log($MSG)' 'logger.info($MSG)' src/ --lang ts --apply
 
 # Run YAML lint rules from sgconfig.yml
@@ -50,7 +44,7 @@ python3 scripts/ast_grep_helper.py doctor
 # List 25 supported languages
 python3 scripts/ast_grep_helper.py langs
 
-# Install / re-install the ast-grep binary
+# Install / re-install the ast-grep binary (with permission)
 python3 scripts/ast_grep_helper.py install
 ```
 

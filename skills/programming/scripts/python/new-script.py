@@ -26,7 +26,8 @@ Creates a new .py file with:
   - from __future__ import annotations
   - main() + if __name__ guard
 
-By default writes to a temp directory and prints the path.
+By default writes to a temp directory and prints the path. Existing paths
+are never overwritten.
 """
 
 from __future__ import annotations
@@ -101,12 +102,14 @@ def main(
     )
 
     dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text(content)
-
-    # Make executable on Unix
-    if sys.platform != "win32":
-        st = dest.stat()
-        dest.chmod(st.st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
+    try:
+        with dest.open("x", encoding="utf-8") as script:
+            _ = script.write(content)
+            if sys.platform != "win32":
+                mode = os.fstat(script.fileno()).st_mode
+                os.fchmod(script.fileno(), mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    except FileExistsError as exc:
+        raise SystemExit(f"Error: {dest} already exists; choose a different output path.") from exc
 
     rprint(f"[green]✓[/green] Created: [bold]{dest}[/bold]")
     rprint(f"  Run: [cyan]uv run {dest}[/cyan]")

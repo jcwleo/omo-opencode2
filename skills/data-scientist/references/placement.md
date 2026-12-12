@@ -3,7 +3,7 @@
 Decide before touching the data. Wrong placement wastes minutes (re-scanning a file queried
 ten times) or kills the machine (loading a dataset larger than RAM and swapping).
 
-## The probe (run first, once)
+## Sizing when it affects the choice
 
 Three facts, one cell or script:
 
@@ -44,17 +44,18 @@ so the resident table is the working set, not the raw file.
 
   Aggregations, sorts, and window functions run out-of-core: slower, but bounded.
 - Bigger than RAM, DataFrame-shaped: Polars streaming (`collect(engine="streaming")` on a
-  lazy plan) in the resident kernel — or a uv one-shot on kernel-less harnesses.
+  lazy plan) using an available interpreter or resident kernel.
 - Manual chunked loops (read N rows, process, repeat) are the last resort — the engines'
   own out-of-core paths are faster and simpler than hand-rolled chunking.
 
 ## Remote, in place — move the query to the data
 
-- Files behind http(s)/S3: DuckDB's httpfs extension reads Parquet and CSV remotely with
-  projection and predicate pushdown —
+- Files behind http(s)/S3: when DuckDB's httpfs extension is already available, it can read
+  Parquet and CSV remotely with projection and predicate pushdown. Ask before installing
+  a missing extension rather than relying on automatic installation.
 
   ```sql
-  INSTALL httpfs; LOAD httpfs;   -- one-time per environment
+  LOAD httpfs;
   SELECT region, SUM(amount) FROM 'https://example.com/sales.parquet'
   WHERE sale_date >= '2026-01-01' GROUP BY region;
   ```

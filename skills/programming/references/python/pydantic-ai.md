@@ -138,9 +138,12 @@ async with agent.run_stream('What is the capital of the UK?') as response:
 ## 6. Dependencies
 
 Use a `@dataclass` container, pass the **type** to `deps_type`, and pass an **instance** to `deps` at run time.
+Replace the placeholder URL with an approved sandbox endpoint before running this example, and use only a sandbox token for that endpoint.
 
 ```python
+import os
 from dataclasses import dataclass
+
 import httpx
 from pydantic_ai import Agent, RunContext
 
@@ -155,18 +158,18 @@ agent = Agent(
 )
 
 @agent.tool
-async def fetch_data(ctx: RunContext[Deps], endpoint: str) -> str:
+async def check_users_endpoint(ctx: RunContext[Deps]) -> int:
     r = await ctx.deps.http_client.get(
-        endpoint,
+        'https://api.example.com/users',
         headers={'Authorization': f'Bearer {ctx.deps.api_key}'},
     )
     r.raise_for_status()
-    return r.text
+    return r.status_code
 
 async def main():
     async with httpx.AsyncClient() as client:
-        deps = Deps(api_key='sk-...', http_client=client)
-        result = await agent.run('Get /users', deps=deps)
+        deps = Deps(api_key=os.environ['SANDBOX_SERVICE_API_KEY'], http_client=client)
+        result = await agent.run('Check whether the users endpoint is available', deps=deps)
         print(result.output)
 ```
 
@@ -175,7 +178,7 @@ async def main():
 ## 7. Error Types & Retrying from a Tool
 
 ```python
-from pydantic_ai import Agent, ModelRetry, UnexpectedModelBehavior, capture_run_messages
+from pydantic_ai import Agent, ModelRetry, UnexpectedModelBehavior
 
 agent = Agent('openai:gpt-5.5', retries=3)
 
@@ -185,37 +188,21 @@ def calc_volume(size: int) -> int:
         return size ** 3
     raise ModelRetry('Please try again with size 42.')
 
-with capture_run_messages() as messages:
-    try:
-        result = agent.run_sync('Get the volume of a box with size 6.')
-    except UnexpectedModelBehavior as e:
-        print('Error:', e)          # "Tool 'calc_volume' exceeded max retries count of 3"
-        print('Cause:', e.__cause__)  # ModelRetry('Please try again...')
-        print('Messages:', messages)
+try:
+    result = agent.run_sync('Get the volume of a box with size 6.')
+except UnexpectedModelBehavior as e:
+    print('Agent run failed:', type(e).__name__)
 ```
 
 - **`ModelRetry`** — raise from a tool, output validator, or capability hook to ask the model to retry.
 - **`UnexpectedModelBehavior`** — raised when the retry limit is exceeded or the model API returns an unrecoverable error.
-- **`capture_run_messages()`** — context manager that records all messages exchanged during a run for debugging.
+- **`capture_run_messages()`** — opt-in local debugging with synthetic inputs only. Captured prompts, model responses, and tool inputs/outputs can contain credentials or private data; do not dump them or raw exception chains to logs.
 
 ---
 
 ## 8. Logfire Integration
 
-One-line setup if the `logfire` extra is installed (included in the default `pydantic-ai` package):
-
-```python
-import logfire
-
-logfire.configure()               # reads token from .logfire directory
-logfire.instrument_pydantic_ai()  # auto-traces all agent runs
-```
-
-Alternatively, set `instrument=True` on the agent:
-
-```python
-agent = Agent('openai:gpt-5.5', instrument=True)
-```
+Leave agent instrumentation off by default. If you enable Logfire for a project, use an approved exporter and configure it to omit prompts, model responses, tool arguments/results, and headers before sending traces. Verify the exported fields with synthetic inputs before enabling it on real traffic.
 
 ---
 
@@ -244,17 +231,15 @@ from pydantic_ai import Agent, RunContext
 
 @dataclass
 class Deps:
-    api_key: str
+    city: str
 
 agent = Agent('openai:gpt-5.5', deps_type=Deps)
 
 @agent.tool
-async def get_secret(ctx: RunContext[Deps], code: str) -> str:
-    if code == '1234':
-        return f'secret-for-{ctx.deps.api_key}'
-    return 'wrong code'
+async def get_default_city(ctx: RunContext[Deps]) -> str:
+    return ctx.deps.city
 
-result = agent.run_sync('My code is 1234', deps=Deps(api_key='sk-abc'))
+result = agent.run_sync('What is the default city?', deps=Deps(city='Paris'))
 print(result.output)
 ```
 

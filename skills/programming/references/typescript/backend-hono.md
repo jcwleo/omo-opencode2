@@ -28,7 +28,7 @@
     "zod": "^4.4.1"
   },
   "devDependencies": {
-    "typescript": "^5.8.0",
+    "typescript": "7.0.2",
     "@types/bun": "latest"
   }
 }
@@ -653,10 +653,10 @@ mkdir my-api && cd my-api
 bun init -y
 
 # 2. Install dependencies
-bun add hono hono-openapi @scalar/hono-api-reference @hono/swagger-ui zod
+bun add hono hono-openapi @scalar/hono-api-reference @hono/swagger-ui zod@^4.4.1
 
 # 3. Add TypeScript
-bun add -d typescript @types/bun
+bun add -d typescript@7.0.2 @types/bun
 
 # 4. Write app.ts (copy from section 2 above)
 # 5. Run

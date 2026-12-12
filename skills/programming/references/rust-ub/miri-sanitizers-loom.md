@@ -16,7 +16,7 @@ Miri is an interpreter for Rust's MIR (Mid-level IR). It executes your test suit
 - Catches aliasing violations that compile and run correctly on every platform today but are UB that future compiler optimizations will exploit.
 - Catches data races under a configurable scheduling model.
 - Catches provenance violations that are impossible to observe on real hardware.
-- **Zero false positives** — if Miri says it is UB, it is UB. Period.
+- Treat UB diagnostics as findings to investigate. Unsupported operations are coverage gaps; a passing run checks exercised paths only.
 
 ### Installation
 
@@ -101,8 +101,7 @@ MIRIFLAGS="\
   -Zmiri-strict-provenance \
   -Zmiri-symbolic-alignment-check \
   -Zmiri-preemption-rate=0.1 \
-  -Zmiri-backtrace=full \
-  -Zmiri-disable-isolation" \
+  -Zmiri-backtrace=full" \
 cargo +nightly miri test
 ```
 
@@ -113,8 +112,7 @@ MIRIFLAGS="\
   -Zmiri-strict-provenance \
   -Zmiri-symbolic-alignment-check \
   -Zmiri-preemption-rate=0.1 \
-  -Zmiri-backtrace=full \
-  -Zmiri-disable-isolation" \
+  -Zmiri-backtrace=full" \
 cargo +nightly miri test
 ```
 
@@ -122,10 +120,10 @@ cargo +nightly miri test
 
 Miri runs in isolation by default — no file I/O, no network, no system calls. If your tests need the filesystem:
 ```bash
-MIRIFLAGS="-Zmiri-disable-isolation" cargo +nightly miri test
+MIRIFLAGS="-Zmiri-disable-isolation" cargo +nightly miri test -- io_test_name
 ```
 
-Use sparingly — isolation is a feature, not a limitation. Tests that need I/O should have a separate `#[cfg(not(miri))]` path.
+Keep isolation enabled by default. Disable it only for a targeted test in a disposable environment without secrets or shared resources. Tests that require unsupported I/O should have a separate `#[cfg(not(miri))]` path and complementary checks.
 
 ### Miri Limitations
 
@@ -408,4 +406,4 @@ Start
 
 ## The One Rule
 
-> **When in doubt, run Miri.** If Miri cannot run it, write a version it can run, and test that under Miri. Then test the real version under sanitizers. Never ship `unsafe` code that has not passed Miri.
+> **When in doubt, run Miri on affected paths.** If Miri cannot run a path, test the shared logic under Miri where possible and collect sanitizer evidence for the real path. Neither replaces a proof of the unsafe invariant.

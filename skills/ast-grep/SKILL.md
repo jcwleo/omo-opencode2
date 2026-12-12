@@ -1,111 +1,48 @@
 ---
 name: ast-grep
-description: "Searches and rewrites code by AST shape across 25 languages. Use when the target is a syntax pattern (every call/class/import shaped like X, a codemod, a YAML rule) rather than literal text; for plain strings, comments, or filenames, use rg."
+description: "Searches and rewrites code by AST shape across 25 languages. Use for syntax patterns, codemods, and YAML rules; use text search for strings/comments, glob for filenames, and language tooling for symbol identity and references."
 ---
-
-## OpenCode 2 Tool Compatibility
-
-Some examples in this skill use tool names from other agent harnesses. In OpenCode 2, use these tools instead:
-
-| Example in this skill | OpenCode 2 |
-| --- | --- |
-| `task(subagent_type="explore", ...)`, `call_omo_agent(subagent_type="explore", ...)` | `subagent` with `agent: "omo/explore"` (likewise `omo/librarian`, `omo/plan-consultant`, `omo/plan-reviewer`, `omo/code-reviewer`, `omo/qa-executor`, `omo/gate-reviewer`) |
-| `task(category="<name>", ...)` | `subagent` with `agent: "omo/<name>"` (`omo/quick`, `omo/unspecified-low`, `omo/unspecified-high`, `omo/deep-low`, `omo/deep-high`, `omo/ultrabrain`, `omo/visual-engineering`, `omo/writing`, `omo/artistry`, `omo/architect`) |
-| `run_in_background=true` | `background: true`; you are notified when it finishes, so never poll |
-| `background_output(...)`, `task_output(...)` | the result of a foreground `subagent` call, or the completion notice of a background one |
-| `task_send(to=..., message=...)` | `subagent` again with the earlier `sessionID` |
-| `team_create`, `team_*`, the team tasklist | no team tools: start each member as a background `subagent`, keep its `sessionID` for later rounds, and keep shared state in a file |
-| `load_skills=[...]` | name the skills in the subagent prompt and tell it to load them with the `skill` tool |
-| reading another skill's `SKILL.md` | the `skill` tool with that skill's id |
-| `bash`, `tool.bash(...)` | `shell` |
-| `monitor`, `bash(run_in_background=true)` | `shell` with `background: true` |
-| `eval` cells, `parallel(...)` | several independent tool calls in one response; for a script, `shell` (`bun -e`, `python3 -c`) |
-| `tool.grep(...)`, `find` | `grep`, `glob` |
-| `ask_user_question` | `question` |
-| `web_search`, `webfetch` | `websearch`, `webfetch` |
-| `read`, `edit`, `write` | same names (`read` takes `path`; `edit` takes `oldString`/`newString`) |
-| `todo`, `TodoWrite(...)` | `todowrite` when it is listed (OpenCode turns it on with the `experimental.todo` setting); otherwise keep the checklist in your reply or in a notes file |
-| `lsp_*` tools | same names (`lsp_diagnostics`, `lsp_goto_definition`, `lsp_find_references`, `lsp_symbols`, `lsp_rename`), served by the plugin's `lsp` MCP server |
-| `ast_grep` MCP tools (`search`, `rewrite`, `scan`) | `tools.ast_grep.search` / `rewrite` / `scan` inside `execute` (Code Mode); the `sg` CLI through `shell` also works |
-| `memory` tool | same name when it is listed: the omo-opencode2 plugin serves it over the shared omo memory repo and commits each change |
-| `workflow`, `show_html_page`, `create_goal` | not available in OpenCode 2: skip that step and say so |
-
-If an example below conflicts with this section, this section wins.
 
 # ast-grep
 
-`sg` (also installed as `ast-grep`) is an **AST-aware search and rewrite tool** across 25 languages. It treats your pattern as code, parses it the same way it parses your project, and matches structurally. It is the right tool whenever your question depends on **code shape** rather than text bytes.
+Choose the tool by what must match:
 
-This skill ships a Python wrapper at `scripts/ast_grep_helper.py` and platform install scripts at `install.sh` (POSIX) and `install.ps1` (Windows). The helper adds offline pattern validation, the two-pass write trick, and binary auto-resolution. Use it as your default entry point.
+- **Syntax:** use ast-grep for the shape of a call, declaration, import, or control-flow block. `console.log($$$ARGS)` matches call syntax, not a particular symbol binding.
+- **Text or paths:** use `grep` / `rg` for literal strings, comments, or regex; use `glob` for filenames.
+- **Symbols or semantics:** use language tooling for definitions, references, and rename; use a type checker or an appropriate analyzer when the answer depends on types or data flow.
 
----
+## Tool entry points
 
-## OpenCode 2: the ast-grep MCP tools (fastest path, no CLI needed)
+Use the `ast_grep` MCP tools when available; look up their schemas in Code Mode. `search` and `rewrite` take a `pattern`, `language`, and explicit `paths`; `rewrite` also takes `rewrite` text. `scan` takes explicit `paths` and exactly one of `ruleFile` or `inlineRules`. It does not discover `sgconfig.yml`. Use `sg scan` or the helper's `scan` subcommand for project config discovery.
 
-The omo-opencode2 plugin registers a bundled `ast_grep` MCP server. Its three tools sit in the Code Mode catalog, so call them inside `execute`; their argument shapes are listed in that catalog.
-
-- `tools.ast_grep.search(...)` — AST-shape search, the MCP equivalent of `sg run -p`. Prefer this over shelling out to `sg` for one-off lookups.
-- `tools.ast_grep.rewrite(...)` — preview matches first, then apply the rewrite: the same two-pass discipline as `sg run -r`.
-- `tools.ast_grep.scan(...)` — run project YAML rules, the MCP equivalent of `sg scan`.
-
-Same pattern language as the CLI: `$VAR` matches one AST node, `$$$VAR` matches zero or more, and the pattern is code, not regex. Every path below also works with the `sg` CLI through `shell`; when `sg` is missing, install it with this skill's `install.sh`.
+The bundled `scripts/ast_grep_helper.py` wraps a local ast-grep binary; resolve the script path relative to this skill and run it from the project directory. You can also invoke `sg` directly (`ast-grep` on Linux to avoid the system `sg` command). If no usable binary is available, check with the user before running any installer, package-manager command, or download.
 
 ---
 
----
-
-## When to use this skill
-
-Use it whenever the user's question is about **code structure**, not bytes:
-
-- "Find every function that takes a `Request` parameter."
-- "Rewrite every `console.log(x)` to `logger.info(x)`."
-- "Strip every `as any` cast."
-- "Replace `require(...)` with `import` across the repo."
-- "Find empty catch blocks."
-- "Migrate `Optional[X]` to `X | None`."
-- "Apply this codemod across these 200 files."
-- "Run our YAML lint rules and surface violations."
-
-Switch to plain `grep` / `rg` when the question is text-shaped (string literal contents, comments, license headers, file names, cross-language regex). When in doubt, ask: "does the answer depend on the language's syntax tree, or just on the file's bytes?" If the former, ast-grep. If the latter, grep.
-
----
-
-## Three things the agent must internalize
+## Writing patterns
 
 ### 1. ast-grep is NOT regex
 
-The wildcards are `$VAR` (one AST node) and `$$$` (zero or more nodes). Regex syntax fails silently:
+The wildcards are `$VAR` (one AST node) and `$$$` (zero or more nodes). Regex syntax isn't interpreted as regex:
 
 | You wrote | What ast-grep saw | What you wanted |
 |---|---|---|
 | `foo\|bar` | bitwise-or of `foo` and `bar` | run two separate searches |
-| `.*foo` | not parseable | `$$$ foo` (if `$$$` is a list of nodes) or use `rg` |
+| `.*foo` | not a code pattern | use `rg` |
 | `\w+` | not parseable | `$VAR` to capture any identifier |
 | `[a-z]` | character class, not parseable | switch to `rg` |
 
-The full anti-pattern table is in `references/pitfalls.md` §1. The helper's `validate` subcommand catches these mechanically — call it before debugging "no matches" by hand.
+The helper's `validate` subcommand detects common mistakes heuristically. It is not a parser; a plausible result is not proof the pattern works.
 
 ### 2. Patterns must be valid code
 
-The pattern itself must parse. `def $FN($$$):` fails because the trailing `:` makes it incomplete; use `def $FN($$$)`. `function $NAME` without params/body fails; use `function $NAME($$$) { $$$ }`. Full table per language in `references/pitfalls.md` §2.
-
-### 3. `--update-all` and `--json` are mutually exclusive (silently)
-
-This is the single biggest gotcha when scripting. `sg run -p P -r R --json --update-all` returns the JSON but **does not mutate files**. To both preview AND apply, run **two passes**:
-
-```bash
-sg run -p P -r R --json=compact .   # pass 1: see what would change
-sg run -p P -r R --update-all .     # pass 2: actually apply
-```
-
-The helper does this automatically when you call `replace --apply`. Read `references/pitfalls.md` §9.
+Use one parseable syntax shape. A bare Python `def $FN($$$):` lacks a suite; use a `kind: function_definition` rule for a definition inventory or a pattern with a body if you need captures. Use `--selector` or a YAML `pattern` with `context` / `selector` for a node that only parses inside a larger construct. Check tricky patterns against representative positive and negative examples.
 
 ---
 
 ## The helper script — `scripts/ast_grep_helper.py`
 
-A single-file Python 3 stdlib wrapper. Same on every OS. The agent's default entry point.
+A single-file Python 3 stdlib wrapper.
 
 ### `search` — find all matches of a pattern
 
@@ -113,7 +50,7 @@ A single-file Python 3 stdlib wrapper. Same on every OS. The agent's default ent
 python3 scripts/ast_grep_helper.py search 'console.log($MSG)' src/ --lang ts
 ```
 
-Validates the pattern offline first. If the pattern looks like regex (`\w`, `.*`, `|`, etc.) the helper exits with a hint and never calls `sg` — saves a round-trip. Pass `--force` to skip validation.
+The helper checks the pattern offline first and may reject a valid pattern that looks like regex (for example, a union type using `|`). Use `--force` to proceed past the hints once you have checked the intended syntax.
 
 Flags:
 - `--lang ts` (or any of the 25 languages; aliases like `js`, `py`, `rs`, `kt` accepted)
@@ -127,14 +64,14 @@ Flags:
 # Dry-run preview (default — no files mutated)
 python3 scripts/ast_grep_helper.py replace 'console.log($MSG)' 'logger.info($MSG)' src/ --lang ts
 
-# Actually apply
+# Apply only after reviewing the separate dry run
 python3 scripts/ast_grep_helper.py replace 'console.log($MSG)' 'logger.info($MSG)' src/ --lang ts --apply
 ```
 
 The helper:
 1. Validates both `pattern` and `rewrite` for hint-detectable mistakes.
 2. Runs pass 1 with `--json=compact` to collect matches and show a preview.
-3. If `--apply` is set, runs pass 2 with `--update-all` to mutate files.
+3. If `--apply` is set, runs pass 2 with `--update-all` to mutate files. This internal preview is not a review checkpoint; run the read-only invocation separately first.
 
 ### `scan` — run YAML rules
 
@@ -142,13 +79,16 @@ The helper:
 # Discover sgconfig.yml from cwd and run all rules
 python3 scripts/ast_grep_helper.py scan src/
 
-# Run a single rule file
+# Run a single rule file (read-only)
 python3 scripts/ast_grep_helper.py scan -r rules/no-console.yml src/
 
-# Apply auto-fixes
-python3 scripts/ast_grep_helper.py scan -U src/
+# Inspect proposed replacements as JSON before applying
+sg scan -r rules/no-console.yml --json=compact src/
 
-# CI-friendly GitHub annotations
+# Apply fixes for the reviewed rule only, after inspecting its read-only scan
+python3 scripts/ast_grep_helper.py scan -r rules/no-console.yml -U src/
+
+# Compact terminal diagnostics (for GitHub annotations use sg scan --format github)
 python3 scripts/ast_grep_helper.py scan --report-style short src/
 ```
 
@@ -169,7 +109,7 @@ python3 scripts/ast_grep_helper.py validate 'console.log($MSG)' --lang ts
 ```bash
 python3 scripts/ast_grep_helper.py langs       # list 25 supported languages and aliases
 python3 scripts/ast_grep_helper.py doctor      # check ast-grep binary availability
-python3 scripts/ast_grep_helper.py install     # delegate to install.sh / install.ps1
+python3 scripts/ast_grep_helper.py install     # only with permission; delegates to the installer
 ```
 
 `new` and `test` subcommands proxy directly to `sg new` and `sg test`.
@@ -190,19 +130,19 @@ sg run -p 'console.log($MSG)' --lang ts --json=compact src/ | jq '.[] | .file'
 # Rewrite, dry-run
 sg run -p 'console.log($MSG)' -r 'logger.info($MSG)' --lang ts --json=compact src/
 
-# Rewrite, apply
+# Rewrite, apply only after reviewing the separate dry run
 sg run -p 'console.log($MSG)' -r 'logger.info($MSG)' --lang ts --update-all src/
 
-# Pattern from stdin (great for ad-hoc experiments)
+# Search code from stdin (set the language explicitly)
 echo 'console.log("hi")' | sg run -p 'console.log($MSG)' --lang js --stdin
 
 # Debug a pattern that returns 0 matches
-sg run -p '<your pattern>' --lang <lang> --debug-query=ast --stdin <<< '<sample-code>'
+sg run -p 'console.log($MSG)' --lang js --debug-query=ast --stdin <<< 'console.log("hi")'
 
 # Run YAML rules
 sg scan src/
 
-# Inline YAML rule (one-off)
+# Inline YAML rule matching a TODO identifier, not comments
 sg scan --inline-rules '
 id: no-todo
 language: TypeScript
@@ -214,39 +154,12 @@ When using `sg` directly in a shell, **always single-quote patterns** so `$VAR` 
 
 ---
 
-## Decision tree — what to use, when
+## Preview, apply, verify
 
-```
-USER asks for "find/rewrite/codemod"
-│
-├─ structural pattern (function shape, call, class, import, control flow)
-│  └→ ast-grep (this skill)
-│
-├─ text pattern (regex, alternation, character classes, file names)
-│  └→ rg / grep
-│
-├─ semantic question (what variable does this refer to? does this throw?)
-│  └→ LSP tools, TypeScript compiler, Pyright, Semgrep with type inference
-│
-└─ multiple repos / federated search
-   └→ a search engine + then ast-grep / rg / LSP per-repo
-```
-
-If the user says "find all" or "every", default to ast-grep when the target is shaped (function, class, call, import, statement). Default to rg when the target is text (string content, comment, license header, file name, identifier substring).
-
----
-
-## Always run dry-run first when rewriting
-
-A bad pattern silently rewrites the wrong thing. The helper's `replace` defaults to dry-run for this reason. The flow is:
-
-1. Search to confirm matches: `helper search '<pattern>' . --lang X`
-2. Dry-run rewrite: `helper replace '<pattern>' '<rewrite>' . --lang X` (no `--apply`)
-3. Inspect the dry-run summary: number of matches, files affected, the per-location preview.
-4. If wrong: refine pattern, go back to step 1.
-5. If right: `helper replace '<pattern>' '<rewrite>' . --lang X --apply`.
-
-Never apply a rewrite that you have not first dry-run.
+1. Limit the rule to the requested paths and globs. Run a **separate read-only preview**: omit `apply` for MCP `rewrite` or `scan`, omit `--apply` / `-U` for the helper, or use the CLI's `--json=compact` without `--update-all` or `--interactive`.
+2. Inspect the paths, matches, and proposed replacements. Narrow and preview again if the results are unexpected, incomplete, or truncated. Check semantic preconditions such as symbol binding and required imports separately.
+3. Apply only the reviewed pattern or rules with the same scope (`apply: true`, helper `--apply`, or CLI `--update-all` without `--json`). If the files or rules changed since the preview, preview again.
+4. Inspect the actual working-tree diff and run the relevant checks. Use the pre-apply baseline for files that were already modified or untracked; a tool's preview or “applied” count is not evidence of the final changes.
 
 ---
 
@@ -254,11 +167,10 @@ Never apply a rewrite that you have not first dry-run.
 
 In priority order:
 
-1. **Run `helper validate '<pattern>' --lang <lang>`** — catches regex misuse, missing function bodies, Python trailing colons.
+1. **Run the helper's `validate` subcommand** — checks for common mistakes such as regex syntax or missing bodies.
 2. **Check `--lang`** — `sg` infers from extension; if you pass a `.tsx` file with `--lang ts` (not `tsx`), JSX won't parse.
-3. **Inspect the parsed pattern**: `sg run -p '<pattern>' --lang <lang> --debug-query=ast --stdin <<< '<sample>'`. If it shows `ERROR` nodes, the pattern is malformed.
-4. **Check the AST of the target file**: `sg run -p '$_' --lang <lang> --debug-query=cst path/to/file | head -40` — find the `kind` you're trying to match.
-5. **Try the playground**: <https://ast-grep.github.io/playground.html> — paste code + pattern, see what's happening.
+3. **Inspect the parsed query** with `--debug-query=ast` and an explicit language. Check the actual matches on a representative sample too: the debug tree can contain placeholder-related parse errors.
+4. **Inspect a literal snippet of the target syntax** with `--debug-query=cst` to identify the kind to match. The flag prints the query tree, not the tree of the searched file.
 
 Do not blindly retry with variations. Each failure has a reason; surface it.
 
@@ -281,18 +193,16 @@ The full YAML rule schema is in `references/yaml-rules.md`. Project setup (`sgco
 
 ---
 
-## Output discipline
+## Output formats
 
 - `sg run --json=compact` produces an array of match objects: `{ file, range: {start, end}, text, replacement?, lines, language, ... }`. Pipe through `jq` for further processing.
 - Without `--json`, `sg` produces human-readable colored output suitable for terminals.
 - The helper's default output is human-readable (file:line:column + match preview). Pass `--json-out` for raw JSON.
-- The helper's `replace` always summarizes: number of matches, number of files, per-location preview.
-
-When summarizing for the user, **always include the count of files affected**, not just the count of matches. Users care about blast radius.
+- The helper's `replace` prints per-location replacements in dry-run mode. The apply count comes from its internal preview; verify against the real diff.
 
 ---
 
-## Required reading (in order of priority)
+## References
 
 1. `references/patterns.md` — meta-variables, naming rules, strictness levels. Read when you're unsure why a pattern doesn't match.
 2. `references/pitfalls.md` — the failure-mode field guide. Read when 0 matches surprises you.
@@ -300,16 +210,4 @@ When summarizing for the user, **always include the count of files affected**, n
 4. `references/cli.md` — `sg run`, `sg scan`, `sg test`, `sg new`, `sg lsp`. Read when the helper isn't enough.
 5. `references/yaml-rules.md` — YAML rule schema. Read when you outgrow inline patterns.
 6. `references/sgconfig.md` — project-level configuration. Read when you set up `sg scan` for a real project.
-7. `references/install.md` — per-OS install methods. Read only if `install.sh` / `install.ps1` fail.
-
----
-
-## Invariants (do not break)
-
-- **Validate before searching.** When emitting a pattern programmatically, call `helper validate` first. It catches the regex-misuse class of mistakes that account for ~70% of "0 matches" debug sessions.
-- **Dry-run before applying.** Never run `sg run -r ... --update-all` without first inspecting the matches. The helper's `replace` enforces this by default.
-- **Two-pass writes.** When using `sg` directly to both preview and apply, run two invocations — `--json` ignores `--update-all`.
-- **Single-quote patterns in shell.** `'$VAR'` not `"$VAR"`. The shell expands `$VAR` to the empty string in double quotes, breaking the pattern.
-- **Pattern is code, not regex.** When the pattern would need `|`, `.*`, `\w`, or `[a-z]`, switch to `rg` instead. Don't try to force ast-grep into a regex shape.
-- **`--lang` is required for stdin.** When piping with `--stdin`, set `--lang` explicitly; `sg` cannot infer from extension.
-- **Linux: prefer `ast-grep` over `sg`** because `sg` collides with `setgroups`. The helper handles this; if you call `sg` directly, alias it: `alias sg=ast-grep`.
+7. `references/install.md` — optional per-OS installation methods.

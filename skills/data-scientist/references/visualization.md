@@ -1,8 +1,8 @@
 # Visualization
 
-A chart exists to answer a question at a glance. Render it with matplotlib (resident in most
-Python kernels; `uv run --with matplotlib` otherwise), then look at it before delivering —
-a chart nobody inspected is not evidence.
+A chart exists to answer a question at a glance. Render it with an available tool such
+as matplotlib, then look at the result before delivering. Ask before installing a missing
+plotting package.
 
 ## When to chart
 
@@ -55,7 +55,7 @@ matplotlib.rcParams["axes.unicode_minus"] = False   # keeps the minus sign rende
 2. Also render inline when the surface displays rich output (kernels usually do).
 3. Report the file path together with the answer.
 
-## Visual QA — mandatory
+## Render check
 
 Open the produced image — kernel display, or the harness's image-reading surface — and
 check four things: labels readable and unclipped, no tofu or mojibake, nothing overlapping,

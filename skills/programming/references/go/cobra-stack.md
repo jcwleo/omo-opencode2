@@ -170,7 +170,7 @@ func init() {
 }
 ```
 
-The subcommand is a thin shim — flags + log line + delegate to `internal/server`. Anything bigger violates the 250-LOC ceiling and belongs in `internal/`.
+The subcommand handles flags and delegates to `internal/server` so callers can reuse the server logic independently of the CLI.
 
 ---
 

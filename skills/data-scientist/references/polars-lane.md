@@ -1,10 +1,9 @@
-# Polars lane (resident Python kernel)
+# Polars lane
 
-When the work is DataFrame-shaped, Polars is the right engine — and it runs in the resident
-Python kernel by default. Kernels rarely ship polars/pyarrow preinstalled, so inject them
-once per session; the install lands in a user cache keyed to the kernel's interpreter, and
-the interpreter itself is never mutated (run with the skill directory as cwd, or spell out
-the script's absolute path):
+Run Polars with an interpreter where it is already available, in a batched one-shot or
+an exposed resident kernel. If the packages are in the skill cache, look up the path as
+shown below. If packages are missing, see [execution surfaces](execution-surfaces.md)
+for consent-based setup or use an available alternative.
 
 ```python
 import subprocess, sys
@@ -14,8 +13,7 @@ sys.path.insert(0, site)
 import polars as pl
 ```
 
-After this, Polars lives across cells like every other resident engine: lazy frames,
-intermediate results, and the DuckDB handoff all persist with no per-call process cost.
+In a resident kernel, reuse lazy frames and intermediate results across cells.
 
 ## When Polars wins over DuckDB SQL
 
@@ -54,7 +52,7 @@ out = (pl.scan_csv("data.csv")
 
 ## Zero-copy handoff with DuckDB
 
-Both engines speak Arrow, so mixed pipelines pay no serialization cost — all in-kernel:
+Both engines speak Arrow, so a mixed pipeline can hand off results within one process:
 
 ```python
 import duckdb
@@ -64,9 +62,8 @@ duckdb.register("shaped", shaped)
 out = duckdb.sql("SELECT category, SUM(rev) AS total FROM shaped GROUP BY 1").pl()
 ```
 
-- `.pl()` requires pyarrow — the injection above provides it; without it, it raises
-  `ModuleNotFoundError`.
-- Never `.df()`: it requires pandas (raising without it), and pandas is banned and absent.
+- `.pl()` requires pyarrow. For simple outputs, use native rows rather than installing
+  an extra conversion dependency.
 
 ## Streaming past RAM
 
@@ -80,13 +77,13 @@ out = (pl.scan_parquet("huge.parquet")
 Streaming executes lazy plans only — keep the plan lazy end-to-end, with no intermediate
 `.collect()` breaking it into eager pieces.
 
-## Kernel-less fallback (uv one-shot)
+## Local one-shot
 
 On a harness with no persistent kernel, the same code runs as one-shots — batch several
 questions per process, since each invocation pays spawn plus imports:
 
 ```bash
-uv run --with duckdb --with polars --with pyarrow python -c "
+python3 -c "
 import duckdb
 import polars as pl
 df = duckdb.sql(\"SELECT * FROM 'data.csv'\").pl()

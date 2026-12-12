@@ -2,7 +2,7 @@
 
 Use this when you outgrow inline `sg run -p ...` patterns and need a reusable, testable rule. A YAML rule is the unit of work for `sg scan`. Drop one or more files in `ruleDirs/` (configured via `sgconfig.yml`) and they get loaded automatically.
 
-This page is the practical reference. The full upstream docs live at:
+Preview rules with `fix:` separately before applying them, then inspect the resulting diff. The full upstream docs live at:
 
 - <https://ast-grep.github.io/reference/yaml.html>
 - <https://ast-grep.github.io/reference/rule.html>
@@ -25,14 +25,9 @@ note: |
 url: https://internal.docs/rules/no-console
 
 rule:
-  pattern: console.$METHOD($$$ARGS)
+  pattern: console.log($MSG)
 
-fix: logger.$METHOD($$$ARGS)
-
-constraints:
-  METHOD:
-    not:
-      regex: '^(error|warn)$'
+# Add a fix only where the logger binding exists and accepts the same values.
 
 files:
   - 'src/**/*.ts'
@@ -106,15 +101,15 @@ rule:
   kind: call_expression identifier     # descendant
 ```
 
-To find the right `kind`, parse a known-good file:
+To find the right `kind`, inspect a representative literal query:
 
 ```bash
-sg run -p '$_' --lang ts --debug-query=cst src/foo.ts | head -40
+sg run -p 'console.log("x")' --lang ts --debug-query=cst --stdin <<< 'console.log("x")'
 ```
 
 ### `regex`
 
-Match node text against a Rust regex. Whole-text match (no partial). Always combine with `kind` or `pattern` for performance.
+Search node text with a Rust regex. Use anchors for a whole-node match, and narrow the node kinds with `kind` or `pattern`.
 
 ```yaml
 rule:
@@ -246,16 +241,6 @@ rule:
     - pattern: console.log($X)
     - pattern: console.warn($X)
     - pattern: console.error($X)
-
-rule:
-  all:
-    - pattern: $E.unwrap()
-    - not:
-        inside:
-          kind: function_item
-          has:
-            kind: result_type
-            stopBy: end
 
 rule:
   matches: is-react-component

@@ -42,11 +42,11 @@ sg run [OPTIONS] --pattern <PATTERN> [PATHS...]
 # Pass 1: preview
 sg run -p 'foo()' -r 'bar()' --json=compact src/
 
-# Pass 2: apply
+# Pass 2: apply only after inspecting the preview
 sg run -p 'foo()' -r 'bar()' --update-all src/
 ```
 
-The `ast_grep_helper.py replace --apply` subcommand does this automatically.
+The helper's `replace --apply` does both passes internally without stopping for review. Run the read-only preview separately before applying, then inspect the actual diff against the pre-apply state.
 
 ### Examples
 
@@ -60,7 +60,7 @@ sg run -p 'eval($CODE)' --lang js -C 3 .
 # Rewrite, dry-run preview as JSON
 sg run -p 'console.log($MSG)' -r 'logger.info($MSG)' --json=compact --lang ts src/
 
-# Rewrite, apply
+# Rewrite, apply only after reviewing the separate preview
 sg run -p 'console.log($MSG)' -r 'logger.info($MSG)' --update-all --lang ts src/
 
 # Pattern from stdin
@@ -70,7 +70,7 @@ echo 'console.log("x")' | sg run -p 'console.log($MSG)' --lang js --stdin
 sg run -p 'foo()' --lang ts --globs 'src/**/*.ts' --globs '!**/*.test.ts' .
 
 # Debug a pattern that returns 0 matches
-sg run -p 'def $F($$$):' --lang py --debug-query=ast --stdin <<< 'def foo(): pass'
+sg run -p 'print($MSG)' --lang py --debug-query=ast --stdin <<< 'print("hello")'
 ```
 
 ---
@@ -113,8 +113,11 @@ language: TypeScript
 severity: warning
 rule: { pattern: TODO }' src/
 
-# Apply all auto-fixes
-sg scan -U src/
+# Preview rule fixes; inspect the replacements before applying
+sg scan -r rules/no-console.yml --json=compact src/
+
+# Apply only fixes from the reviewed rule
+sg scan -r rules/no-console.yml -U src/
 
 # CI-friendly GitHub annotations
 sg scan --format github src/
@@ -208,15 +211,14 @@ sg completions powershell >> $PROFILE
 sg run -p 'console.log($_)' --lang ts --json=compact . \
   | jq -r '.[].file' | sort | uniq -c | sort -rn
 
-# Find all unique kinds in a file (great for figuring out kind names)
-sg run -p '$_' --lang ts --debug-query=cst src/foo.ts \
-  | grep -oE 'kind: [a-z_]+' | sort -u
+# Inspect a literal query's kinds (not the searched file's tree)
+sg run -p 'console.log("x")' --lang ts --debug-query=cst --stdin <<< 'console.log("x")'
 
-# Rewrite only in a subset of files
-sg run -p 'foo()' -r 'bar()' --update-all --globs 'src/**/*.ts' --globs '!src/legacy/**' .
+# Preview a rewrite in a subset of files
+sg run -p 'foo()' -r 'bar()' --json=compact --lang ts --globs '!src/legacy/**' src/
 
-# Apply fixes from many rules but only ones matching a pattern in their id
-sg scan --filter 'no-' -U src/
+# Preview rules matching a pattern in their ID
+sg scan --filter '^no-' --json=compact src/
 
 # Use ast-grep as a linter in pre-commit
 sg scan --format github src/ || exit 1

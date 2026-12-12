@@ -8,7 +8,7 @@ Every `unsafe` block needs all three. No exceptions.
 
 1. **Safe wrapper.** No `unsafe fn` or raw pointer types in the crate's public API. If a caller needs to construct an instance, the constructor either does the work safely or is `unsafe` with a documented contract.
 2. **SAFETY comment.** A `// SAFETY:` line within 5 lines above the `unsafe { ... }` block, stating which invariant is upheld and where it comes from. Generic phrases ("this is safe because we checked") fail review.
-3. **miri proof.** A test that exercises the unsafe path under `cargo +nightly miri nextest run`. If the path cannot be exercised under miri (FFI, syscalls), provide an alternate proof and gate behind a feature flag ending in `-skip-miri`.
+3. **Miri evidence.** Test the affected unsafe path using the [Rust UB workflow](../rust-ub/README.md). If Miri cannot exercise the path (FFI, syscalls), document why and provide complementary evidence. Tests do not replace the invariant proof.
 
 ## The Wrapper Pattern (`NonNull<T>` style)
 
@@ -18,63 +18,42 @@ Reference the screenshot Chris Allen quoted - `std::ptr::NonNull<T>`. Mirror thi
 use core::marker::PhantomData;
 use core::ptr::NonNull;
 
-/// A non-null, properly aligned, initialized pointer that does not alias.
-///
-/// All invariants are upheld by [`Self::new`] (checked) or [`Self::new_unchecked`]
-/// (delegated to the caller's contract). Once you hold an `InitPtr<T>`, every
-/// public method on it is safe to call.
+/// An exclusive borrow of an initialized `T`, represented as a raw pointer.
 #[derive(Debug)]
 #[repr(transparent)]
-pub struct InitPtr<T> {
+pub struct InitPtr<'a, T> {
     inner: NonNull<T>,
-    _marker: PhantomData<T>,
+    _marker: PhantomData<&'a mut T>,
 }
 
-// Send/Sync are NOT automatic for raw-pointer-bearing types. Decide deliberately.
-// SAFETY: `InitPtr<T>` owns no concurrency state of its own; whether it is
-// Send/Sync depends on `T`. The bounds below mirror `Box<T>`.
-unsafe impl<T: Send> Send for InitPtr<T> {}
-unsafe impl<T: Sync> Sync for InitPtr<T> {}
-
-impl<T> InitPtr<T> {
-    /// Wrap a raw pointer after checking alignment and non-null. The
-    /// initialization invariant is not statically checkable here; callers must
-    /// only feed pointers to memory that was written before this call.
-    pub fn new(ptr: *mut T) -> Option<Self> {
-        if !ptr.is_aligned() {
-            return None;
-        }
-        // SAFETY: alignment checked above; `NonNull::new` filters null. The
-        // caller is documented to provide an initialized location.
-        NonNull::new(ptr).map(|inner| Self { inner, _marker: PhantomData })
+impl<'a, T> InitPtr<'a, T> {
+    /// Construct from a borrow that already guarantees validity and exclusivity.
+    pub fn new(value: &'a mut T) -> Self {
+        Self { inner: NonNull::from(value), _marker: PhantomData }
     }
 
     /// Wrap a raw pointer the caller asserts is valid.
     ///
     /// # Safety
     ///
-    /// - `ptr` is non-null.
-    /// - `ptr` is aligned to `align_of::<T>()`.
-    /// - `*ptr` is initialized at the time of this call.
-    /// - For the lifetime of the returned value, no other `&T` or `&mut T`
-    ///   aliases `*ptr`.
+    /// For `'a`, `ptr` must be non-null, properly aligned, and have provenance
+    /// permitting reads and writes of a live, initialized, valid `T`. The caller
+    /// must uphold the same aliasing and access rules as an exclusive `&'a mut T`;
+    /// no external access may invalidate references derived from this wrapper.
     pub unsafe fn new_unchecked(ptr: *mut T) -> Self {
         // SAFETY: caller upholds non-null per the function contract.
         Self { inner: unsafe { NonNull::new_unchecked(ptr) }, _marker: PhantomData }
     }
 
     pub fn as_ref(&self) -> &T {
-        // SAFETY: the constructor's invariants guarantee `inner` points at an
-        // initialized, aligned, non-aliased `T`. Reborrowing through `&self`
-        // ties the resulting lifetime to `self`, enforcing the rest via
-        // standard borrow rules.
+        // SAFETY: construction guarantees a valid exclusive borrow for 'a.
+        // The shared reborrow cannot outlive &self or overlap as_mut.
         unsafe { self.inner.as_ref() }
     }
 
     pub fn as_mut(&mut self) -> &mut T {
-        // SAFETY: `&mut self` proves no other reference can alias `inner` for
-        // the lifetime of the returned `&mut T`; remaining invariants come
-        // from construction.
+        // SAFETY: construction guarantees a valid exclusive borrow for 'a.
+        // &mut self prevents overlapping reborrows through the wrapper.
         unsafe { self.inner.as_mut() }
     }
 }
@@ -82,10 +61,10 @@ impl<T> InitPtr<T> {
 
 The list of features this single shape gives you:
 
-- The agent cannot construct `InitPtr<T>` without going through a checked path or accepting the `unsafe` obligation explicitly.
+- Safe construction requires an existing exclusive borrow; raw construction requires an explicit `unsafe` obligation. Non-null and alignment checks alone do not establish validity, provenance, or lifetime.
 - The agent cannot leak the raw pointer; `as_ref` / `as_mut` return safe references with proper lifetimes.
-- The agent cannot accidentally Send/Sync where it shouldn't - the `unsafe impl` is explicit per-bound.
-- `#[repr(transparent)]` means the type is layout-compatible with `*mut T` for FFI, without exposing the raw pointer.
+- No manual `Send`/`Sync` impls are needed for this example. Prove their invariants separately if required.
+- `#[repr(transparent)]` preserves the layout of the `NonNull<T>` field; it does not establish the wrapper's safety contract at an FFI boundary.
 
 ## SAFETY Comment Grammar
 
@@ -110,8 +89,8 @@ Good examples:
 // SAFETY: `len <= self.capacity` was checked at line 87 and `self.ptr` was
 // allocated by the same allocator we are reading through.
 
-// SAFETY: `read_volatile` requires alignment and non-null; both hold because
-// `self.inner` is an `InitPtr<T>` whose constructor enforced them.
+// SAFETY: `self.inner` comes from a live exclusive borrow of an initialized,
+// aligned `T`; its provenance permits this read and no external writer races it.
 
 // SAFETY: We hold `&mut self`, so no concurrent reader exists. The slice
 // reference is dropped before the next `&self` borrow because we shrink the
@@ -158,7 +137,7 @@ impl Arena {
 }
 
 pub struct Handle<'a, T> {
-    inner: InitPtr<T>,
+    inner: InitPtr<'a, T>,
     _arena: PhantomData<&'a Arena>,
 }
 ```
@@ -172,9 +151,9 @@ Three `unsafe` blocks, three SAFETY comments, one safe handle type emerging on t
 rustup install nightly
 rustup component add miri rust-src --toolchain nightly
 
-# run on every change that touches unsafe
-MIRIFLAGS="-Zmiri-strict-provenance -Zmiri-symbolic-alignment-check" \
-  cargo +nightly miri nextest run --all-features
+# run the regression test that exercises the affected unsafe path
+MIRIFLAGS="-Zmiri-strict-provenance -Zmiri-symbolic-alignment-check -Zmiri-preemption-rate=0.1" \
+  cargo +nightly miri test -- test_name
 ```
 
 What miri catches that the borrow checker cannot:

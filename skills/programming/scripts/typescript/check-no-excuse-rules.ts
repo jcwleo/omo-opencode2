@@ -19,9 +19,9 @@
  * Usage:
  *   bun run scripts/check-no-excuse-rules.ts <file-or-dir>...
  *
- * The `typescript` package is resolved from the caller project (process.cwd()),
- * not from this script's location, so the script works when executed from an
- * installed skill-cache path (e.g. ~/.codex/...) against a project checkout.
+ * Requires TypeScript 7 with the `unstable/async` and `unstable/ast` exports.
+ * The package is resolved from the caller project (process.cwd()), not from
+ * this script's location, so the script works from an installed skill cache.
  *
  * Exit codes:
  *   0 - no violations
@@ -57,8 +57,9 @@ function loadTypescriptFromCaller(): TsModule {
     // fall through to the clear error below
   }
   console.error(
-    `error: cannot resolve "typescript" from the caller project (${process.cwd()}). ` +
-      "Install it in the project being checked (e.g. `bun add -d typescript`) and re-run.",
+    `error: the caller project (${process.cwd()}) must provide TypeScript 7 with ` +
+      "`typescript/unstable/async` and `typescript/unstable/ast`. " +
+      "The scaffold uses typescript@7.0.2; older TypeScript versions cannot run this audit.",
   )
   process.exit(2)
 }
@@ -233,10 +234,10 @@ function analyzeFile(filePath: string, sourceFile: tsTypes.SourceFile): Violatio
         if (parent && ts.isAsExpression(parent)) {
           // already handled
         } else if (parent && (
-          ts.isParameter(parent) ||
+          parent.kind === ts.SyntaxKind.Parameter ||
           ts.isVariableDeclaration(parent) ||
           ts.isPropertyDeclaration(parent) ||
-          ts.isPropertySignature(parent)
+          parent.kind === ts.SyntaxKind.PropertySignature
         )) {
           const p = pos(node)
           violations.push({ ruleId: "no-any-annotation", filePath, ...p, message: "`: any` annotation: use `unknown` and narrow" })
@@ -284,9 +285,6 @@ function analyzeFile(filePath: string, sourceFile: tsTypes.SourceFile): Violatio
   visit(sourceFile)
 
   // ── @ts-ignore / @ts-expect-error in comments ──
-  const commentRanges = [
-    ...(ts.getLeadingCommentRanges(source, 0) ?? []),
-  ]
   // Scan all comments via regex for reliability
   const commentRegex = /\/\/\s*@ts-(ignore|expect-error)/g
   let match: RegExpExecArray | null

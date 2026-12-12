@@ -342,13 +342,12 @@ Run:
 ```bash
 goose -dir internal/store/migrations postgres "$DATABASE_URL" up
 goose -dir internal/store/migrations postgres "$DATABASE_URL" status
-goose -dir internal/store/migrations postgres "$DATABASE_URL" down
 ```
 
 Rules:
 
 - One DDL change per migration. Never combine schema + data migrations in one file.
-- `Down` is real, not a stub. CI runs `up` → `down` → `up` on a fresh container to prove reversibility.
+- `Down` is real, not a stub. CI runs `up` → `down` → `up` using only the DSN of a fresh disposable container. Never reuse `DATABASE_URL` for that check: the example `Down` drops a table and its data.
 - Migrations are append-only. Never edit a merged migration; add a new one.
 
 `goose` can run programmatically as well:

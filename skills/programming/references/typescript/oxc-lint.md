@@ -119,7 +119,7 @@ Built-in names below were checked against oxlint **1.89.0**'s installed `configu
 | Avoid empty object and wrapper types | `typescript/no-empty-object-type`, `typescript/no-wrapper-object-types` |
 | Await promises and avoid async callbacks in synchronous contracts | `typescript/no-floating-promises`, `typescript/no-misused-promises` (`--type-aware`) |
 | Exhaustive discriminated unions | `typescript/switch-exhaustiveness-check` (`--type-aware`) + `assertNever` |
-| No assertion escapes, enums, or catch-without-narrowing | Existing `check-no-excuse-rules.ts` audit; these are not claimed as built-in oxlint rules |
+| No assertion escapes, enums, or catch-without-narrowing | `check-no-excuse-rules.ts` audit (run from a project with TypeScript 7 and its `unstable/async` and `unstable/ast` exports; scaffold: `7.0.2`); not built-in oxlint rules |
 
 ## Provenance and license
 

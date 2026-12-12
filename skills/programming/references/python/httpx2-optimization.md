@@ -188,9 +188,9 @@ The factory defaults cover 95% of use cases. Override only when you have a speci
 
 ---
 
-## 5. Event hooks — always wire observability
+## 5. Event hooks — opt-in request timing
 
-This is not optional. Every production client should log requests.
+If request timing is needed, use the project's logger and record only approved metadata. Do not log full URLs (including path and query), headers, or bodies. Keep HTTP library and wire logging disabled unless separately reviewed for credential redaction.
 
 ```python
 import time
@@ -205,9 +205,8 @@ async def log_response(response: httpx2.Response) -> None:
     start = response.request.extensions.get("request_start", 0)
     elapsed = time.perf_counter() - start
     logger.info(
-        "HTTP %s %s → %d (%.3fs, %s)",
+        "HTTP %s → %d (%.3fs, %s)",
         response.request.method,
-        response.request.url,
         response.status_code,
         elapsed,
         response.http_version,
@@ -221,9 +220,8 @@ def log_response_sync(response: httpx2.Response) -> None:
     start = response.request.extensions.get("request_start", 0)
     elapsed = time.perf_counter() - start
     logger.info(
-        "HTTP %s %s → %d (%.3fs, %s)",
+        "HTTP %s → %d (%.3fs, %s)",
         response.request.method,
-        response.request.url,
         response.status_code,
         elapsed,
         response.http_version,
@@ -314,7 +312,7 @@ if __name__ == "__main__":
 | `limits` | `Limits` | `Limits(100, 20, 5.0)` | **`Limits(200, 40, 30.0)`** |
 | `follow_redirects` | `bool` | `False` | **`True`** |
 | `max_redirects` | `int` | `20` | `20` |
-| `event_hooks` | `dict` | `{}` | **Wire logging** |
+| `event_hooks` | `dict` | `{}` | Opt in to metadata-only timing when needed |
 | `base_url` | `str` | `""` | Set for single-API clients |
 | `trust_env` | `bool` | `True` | `True` |
 | `default_encoding` | `str \| Callable` | `"utf-8"` | `"utf-8"` |

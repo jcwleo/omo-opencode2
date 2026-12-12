@@ -2,7 +2,7 @@
 
 ast-grep is **not regex**. Patterns are written in the **same syntax as the target language** (TypeScript, Python, Go, etc.), and ast-grep matches them against the AST of every file. The wildcards are called **meta-variables**.
 
-This page is the canonical primer. If a pattern fails, 90% of the time it is one of the issues on this page.
+Use this primer to diagnose how ast-grep parses and matches a query.
 
 ---
 
@@ -72,8 +72,8 @@ The pattern itself must parse with the target language's grammar. ast-grep treat
 | Bad pattern | Why it fails | Fix |
 |---|---|---|
 | `function $NAME` | Function declaration without body — not a valid AST node in JS/TS/Go/Rust. | `function $NAME($$$) { $$$ }` |
-| `def $FN($$$):` | Trailing colon. ast-grep parses as a complete function definition; the colon makes it a statement. | `def $FN($$$)` |
-| `class Foo:` | Same — Python class without body. | `class Foo($$$)` |
+| `def $FN($$$):` | Python definition without a suite. | Use a rule with `kind: function_definition` for an inventory, or include a suite in the pattern. |
+| `class Foo:` | Python class without a suite. | Use `kind: class_definition` for an inventory, or include a suite in the pattern. |
 | `fn $NAME` | Rust fn without signature. | `fn $NAME($$$) -> $RET { $$$ }` |
 | `if x` | Incomplete `if` — most languages require the body. | `if x { $$$ }` (curly-brace languages) or `if x: $$$` (Python uses `pattern.context`/`selector` instead) |
 | `"key": "$VAL"` | JSON pattern — a key/value pair on its own isn't valid JSON. | Use `pattern: { context: '{"key": "$VAL"}', selector: pair }` |
@@ -104,7 +104,7 @@ When CST nodes don't match exactly (extra whitespace, different unnamed punctuat
 | `relaxed` | Named AST nodes, ignoring comments |
 | `signature` | Only node kinds — text and unnamed nodes ignored |
 
-`smart` is almost always what you want. Reach for `signature` when you want to match "any function called `foo`" regardless of arguments.
+Start with `smart`. `signature` ignores text, so don't use it to select a particular function name. Use a literal name and a parameter-list metavariable to keep the name test while allowing different parameters.
 
 ---
 
@@ -116,13 +116,13 @@ Two tools help you confirm a pattern parses the way you expect:
 # Print the AST of the pattern itself
 sg run -p 'console.log($MSG)' --lang ts --debug-query=ast
 
-# Print the parsed CST of a file (great for figuring out kind names)
-sg run -p '$_' --lang ts --debug-query=cst src/example.ts | head -40
+# Inspect the CST of a representative literal query
+sg run -p 'console.log("x")' --lang ts --debug-query=cst --stdin <<< 'console.log("x")'
 ```
 
 `--debug-query=ast` shows the named AST nodes only (cleaner). `--debug-query=cst` shows everything including punctuation. Both go to stderr, so they don't interfere with stdout JSON.
 
-The web playground is also fast: <https://ast-grep.github.io/playground.html>.
+The [web playground](https://ast-grep.github.io/playground.html) can help with public or synthetic examples; don't paste private project code into it without authorization.
 
 ---
 

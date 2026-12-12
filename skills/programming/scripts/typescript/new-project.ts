@@ -77,14 +77,14 @@ const pkg = {
   },
   dependencies: {
     hono: "^4.12.5",
-    zod: "^3.24.0",
+    zod: "^4.4.1",
   },
   devDependencies: {
     "@types/bun": "latest",
     oxfmt: "0.74.0",
     oxlint: "1.89.0",
     "oxlint-tsgolint": "7.0.2005",
-    typescript: "^5.8.0",
+    typescript: "7.0.2",
   },
 };
 writeFileSync(join(root, "package.json"), JSON.stringify(pkg, null, 2) + "\n");

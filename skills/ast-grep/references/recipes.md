@@ -1,21 +1,23 @@
 # Recipes — copy-paste patterns by language
 
-Every pattern in this file has been verified against the canonical syntax. They are starting points; tweak metavariable names and constraints to fit your case.
+These are starting points, not exhaustive queries. Check the pattern against examples that should and should not match in your language and project.
 
 Use them with the helper:
 
 ```bash
-ast-grep-helper search '<PATTERN>' [path] --lang <LANG>
-ast-grep-helper replace '<PATTERN>' '<REWRITE>' [path] --lang <LANG>   # dry-run
-ast-grep-helper replace '<PATTERN>' '<REWRITE>' [path] --lang <LANG> --apply
+# Run from the skill directory, or use the absolute path to the helper.
+python3 scripts/ast_grep_helper.py search 'console.log($MSG)' /path/to/project/src --lang ts
+python3 scripts/ast_grep_helper.py replace 'console.log($MSG)' 'logger.info($MSG)' /path/to/project/src --lang ts
 ```
 
 Or directly:
 
 ```bash
-sg run -p '<PATTERN>' --lang <LANG> [path]
-sg run -p '<PATTERN>' -r '<REWRITE>' --update-all --lang <LANG> [path]
+sg run -p 'console.log($MSG)' --lang ts src/
+sg run -p 'console.log($MSG)' -r 'logger.info($MSG)' --lang ts --json=compact src/
 ```
+
+Review the separate preview, then add `--apply` to the helper or replace `--json=compact` with `--update-all` on the CLI for an authorized change. Inspect the actual diff afterwards.
 
 ---
 
@@ -30,16 +32,11 @@ function $NAME($$$PARAMS) { $$$BODY }
 // Every async function
 async function $NAME($$$PARAMS) { $$$BODY }
 
-// Every arrow function (any param shape)
-($$$PARAMS) => $$$BODY
+// Parenthesized arrow function with an expression or block body
+($$$PARAMS) => $BODY
 
 // Every method on a class
 class $C { $$$ $METHOD($$$P) { $$$B } $$$ }
-
-// Every import statement
-import { $$$NAMES } from '$MOD'
-import $DEFAULT from '$MOD'
-import * as $NS from '$MOD'
 
 // Every console.* call
 console.$METHOD($$$ARGS)
@@ -61,47 +58,26 @@ $EXPR as any
 $EXPR as unknown as $T
 ```
 
-### Common rewrites
+For an import inventory, use `kind: import_statement` in a rule; a quoted `'$MOD'` in a pattern does not capture arbitrary module names as substrings.
+
+### Rewrite preview
 
 ```bash
-# console.log -> logger.info
-sg run -p 'console.log($$$A)' -r 'logger.info($$$A)' --lang ts --update-all .
-
-# require -> import (one-arg case)
-sg run -p 'const $V = require($M)' -r 'import $V from $M' --lang ts --update-all .
-
-# .then(callback) -> await on the same line (use with caution; needs async function context)
-sg run -p '$P.then($CB)' -r 'const $TMP = await $P; $CB($TMP)' --lang ts --update-all .
-
-# Strip `as any`
-sg run -p '$E as any' -r '$E' --lang ts --update-all .
-
-# Rename a function call site
-sg run -p 'oldName($$$A)' -r 'newName($$$A)' --lang ts --update-all .
+# Only for a module where logger is in scope and logger.info accepts the arguments.
+sg run -p 'console.log($MSG)' -r 'logger.info($MSG)' --lang ts --json=compact src/example.ts
 ```
+
+Use symbol-aware rename for bindings. For `require` migrations, `.then` conversions, or removing casts, search for candidates and edit with module, control-flow, or type context; a shape match alone does not preserve behavior.
 
 ---
 
 ## Python
 
-> **Reminder**: never end a Python pattern with `:`. Patterns parse as a complete statement, so `def foo($$$):` is invalid.
+For a definition inventory, use `kind: function_definition` or `kind: class_definition` in a Python rule. A header ending in `:` still needs a suite if used as a structural pattern.
 
 ```python
-# Every function definition
-def $FN($$$PARAMS)
-
-# Every class definition
-class $C($$$BASES)
-
-# Every decorator usage
-@$DEC
-def $FN($$$P)
-
-# Every print call (Python 3)
+# Calls spelled print(...), including a shadowed print
 print($$$ARGS)
-
-# Every f-string
-f"$STR"
 
 # Every with-statement
 with $CTX as $VAR: $$$BODY
@@ -113,9 +89,6 @@ except $EXC: $$$HANDLER
 # Every list comprehension
 [$EXPR for $VAR in $ITER]
 
-# Every async def
-async def $FN($$$PARAMS)
-
 # Type hints — Optional[X]
 Optional[$T]
 
@@ -123,18 +96,7 @@ Optional[$T]
 $T | None
 ```
 
-### Common rewrites
-
-```bash
-# print(...) -> logger.info(...)
-sg run -p 'print($$$A)' -r 'logger.info($$$A)' --lang py --update-all .
-
-# Optional[X] -> X | None
-sg run -p 'Optional[$T]' -r '$T | None' --lang py --update-all .
-
-# from typing import List -> remove (built-in list works in 3.9+)
-sg run -p 'from typing import List' -r 'from typing import List  # TODO: remove, use list' --lang py --update-all .
-```
+`print` keyword arguments and positional formatting do not map directly to a logger. For typing migrations, check the supported Python versions, how the names resolve, and any runtime use of annotations before editing imports or type expressions.
 
 ---
 
@@ -150,7 +112,7 @@ func ($RECV $TYPE) $NAME($$$PARAMS) $$$RET { $$$BODY }
 // The classic err nil-check
 if err != nil { $$$BODY }
 
-// Every fmt.Println / fmt.Printf / fmt.Sprintf
+// Calls spelled fmt.<method>(...)
 fmt.$METHOD($$$ARGS)
 
 // Every defer
@@ -167,15 +129,7 @@ $VAL := <-$CH
 $EXPR.($TYPE)
 ```
 
-### Common rewrites
-
-```bash
-# fmt.Println -> log.Println
-sg run -p 'fmt.Println($$$A)' -r 'log.Println($$$A)' --lang go --update-all .
-
-# Add error wrapping
-sg run -p 'return $ERR' -r 'return fmt.Errorf("operation failed: %w", $ERR)' --lang go --update-all .
-```
+Use `if err != nil { $$$BODY }` to find the shape of an error branch. Inspect the branch and return type before adding `%w`; `return $ERR` alone also matches successful returns, and a broad descendant match can reach other branches or closures.
 
 ---
 
@@ -198,7 +152,7 @@ impl $TRAIT for $TYPE { $$$ITEMS }
 // Every match expression
 match $EXPR { $$$ARMS }
 
-// Every Result-returning fn that uses ?
+// Functions with an explicit Result return type (does not check for ?)
 fn $N($$$P) -> Result<$T, $E> { $$$ }
 
 // .unwrap() / .expect() (anti-patterns)
@@ -210,15 +164,7 @@ println!($$$ARGS)
 format!($$$ARGS)
 ```
 
-### Common rewrites
-
-```bash
-# unwrap() -> ? in Result-returning fns (caution: needs context)
-sg run -p '$E.unwrap()' -r '$E?' --lang rust --update-all .
-
-# eprintln! -> log::error!
-sg run -p 'eprintln!($$$A)' -r 'log::error!($$$A)' --lang rust --update-all .
-```
+Treat `.unwrap()` matches as review candidates. Replacing them with `?` changes error behavior and requires a compatible enclosing return type.
 
 ---
 
@@ -252,7 +198,7 @@ printf($$$ARGS)
 sprintf($$$ARGS)
 fprintf($$$ARGS)
 
-// Every malloc / free pair (find-only — pairing requires data flow)
+// Allocation and release call shapes (pairing requires data-flow analysis)
 malloc($SIZE)
 free($PTR)
 
@@ -264,12 +210,7 @@ std::make_shared<$T>($$$ARGS)
 std::make_unique<$T>($$$ARGS)
 ```
 
-### Rewrites
-
-```bash
-# malloc(N * sizeof(T)) -> calloc(N, sizeof(T)) - safer
-sg run -p 'malloc($N * sizeof($T))' -r 'calloc($N, sizeof($T))' --lang c --update-all .
-```
+To audit allocation-size arithmetic, search for `malloc($N * sizeof($T))`. Changing `malloc` to `calloc` is not a syntax-only fix: initialization, size, and failure behavior matter.
 
 ---
 
@@ -291,15 +232,14 @@ var($NAME)
 ## HTML
 
 ```html
-<!-- Every img without alt -->
-<img $$$ />
-
 <!-- Every script tag -->
 <script $$$>$$$BODY</script>
 
 <!-- Every link to stylesheet -->
 <link rel="stylesheet" href=$URL />
 ```
+
+An attribute wildcard does not establish that `alt` is absent. Match the `img` tag and explicitly test for the absence of an `alt` attribute; include both plain and self-closing tags in tests.
 
 ---
 
@@ -331,10 +271,9 @@ These are full YAML rules you can drop in `rules/*.yml` and run via `sg scan`. S
 id: no-console
 language: TypeScript
 severity: warning
-message: "Avoid console.* in production"
+message: "Review this console call"
 rule:
   pattern: console.$METHOD($$$ARGS)
-fix: logger.$METHOD($$$ARGS)
 ```
 
 ### no-as-any (TypeScript)
@@ -346,7 +285,6 @@ severity: error
 message: "`as any` defeats type safety. Use a proper type."
 rule:
   pattern: $EXPR as any
-fix: $EXPR
 ```
 
 ### empty-catch (JavaScript)
@@ -355,30 +293,24 @@ fix: $EXPR
 id: empty-catch
 language: JavaScript
 severity: error
-message: "Empty catch swallows errors silently."
+message: "Catch body contains only whitespace."
 rule:
-  all:
-    - pattern: try { $$$T } catch ($E) { $$$H }
-    - has:
-        kind: catch_clause
-        has:
-          kind: statement_block
-          not:
-            has:
-              kind: statement
-              stopBy: end
+  kind: catch_clause
+  has:
+    field: body
+    kind: statement_block
+    regex: '^\{\s*\}$'
 ```
 
-### print-to-logger (Python)
+### Review print calls (Python)
 
 ```yaml
 id: print-to-logger
 language: Python
 severity: hint
-message: "Use logger.info instead of print"
+message: "Check whether this print call should remain user-visible output"
 rule:
   pattern: print($$$ARGS)
-fix: logger.info($$$ARGS)
 ```
 
 ### no-unwrap (Rust)

@@ -60,9 +60,10 @@ Why not npm:
 ```bash
 # Convert npm/yarn → pnpm
 pnpm import   # reads package-lock.json or yarn.lock and produces pnpm-lock.yaml
-rm -rf node_modules package-lock.json yarn.lock
 pnpm install
 ```
+
+Try the migration in a separate checkout. Keep the original lockfile and installation intact until the new lockfile is reviewed and the migration is approved.
 
 ## Backend framework — Hono
 
@@ -149,8 +150,8 @@ NEVER Jest for a new project. Jest's CommonJS-first design fights every modern N
 ```bash
 mkdir my-api && cd my-api
 bun init -y
-bun add hono hono-openapi @scalar/hono-api-reference @hono/swagger-ui zod
-bun add --dev oxlint@1.89.0 oxfmt@0.74.0 oxlint-tsgolint@7.0.2005 typescript
+bun add hono hono-openapi @scalar/hono-api-reference @hono/swagger-ui zod@^4.4.1
+bun add --dev oxlint@1.89.0 oxfmt@0.74.0 oxlint-tsgolint@7.0.2005 typescript@7.0.2
 # Copy the configs and plugin from oxc-lint.md, including the plugin LICENSE.
 ```
 

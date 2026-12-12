@@ -27,7 +27,7 @@ rule:
     - regex: '^[A-Z][a-z]+$'   # CamelCase identifiers only
 ```
 
-Note: `regex` matches the **whole node text** — no partial matches. Combine with `kind` or `pattern` for performance.
+`regex` searches within the node text; use anchors to match the entire node. Combine with `kind` or `pattern` for performance.
 
 ---
 
@@ -43,11 +43,10 @@ function $NAME($$$) { $$$ }               ✅
 async function $NAME                      ❌
 async function $NAME($$$) { $$$ }         ✅
 
-# Python
-def foo:                                  ❌ trailing colon makes it a statement
-def $FN($$$)                              ✅
+# Python: neither header has a suite
+def foo():                                ❌
 class Foo:                                ❌
-class $C($$$)                             ✅
+# For an inventory, use a YAML kind rule: function_definition or class_definition.
 
 # Go
 func foo                                  ❌
@@ -63,7 +62,7 @@ public void foo                           ❌
 public void $NAME($$$) { $$$ }            ✅
 ```
 
-If a pattern returns 0 matches and looks correct, run `sg run -p '<pattern>' --lang <lang> --debug-query=ast --stdin <<< 'echo'` and see what the parser thinks the pattern is. If it returns an `ERROR` node, the pattern is malformed.
+If a pattern returns zero matches, inspect its query tree with `--debug-query=ast` and an explicit `--lang`, then test it against a known match. Metavariables can produce placeholder-related errors in the debug tree, so the match test matters.
 
 ---
 
@@ -144,10 +143,10 @@ If you actually want two independent captures, name them differently: `$X = $Y`.
 
 ## 7. `kind` names depend on tree-sitter grammar
 
-`kind: function_declaration` works for JavaScript, but Python uses `function_definition`, Rust uses `function_item`, Go uses `function_declaration` (same as JS by coincidence). To find the right name, parse a known-good file:
+`kind: function_declaration` works for JavaScript, but Python uses `function_definition`, Rust uses `function_item`, Go uses `function_declaration` (same as JS by coincidence). To find the right name, inspect a representative literal query:
 
 ```bash
-sg run -p '$_' --lang python --debug-query=cst path/to/example.py | grep -i function
+sg run -p 'def example(): pass' --lang py --debug-query=cst --stdin <<< 'def example(): pass'
 ```
 
 Or open <https://ast-grep.github.io/playground.html> and click on a node to see its `kind`.
@@ -195,11 +194,11 @@ sg run -p 'foo()' -r 'bar()' --json=compact --update-all .
 # Pass 1: preview as JSON
 sg run -p 'foo()' -r 'bar()' --json=compact .
 
-# Pass 2: actually apply
+# Pass 2: apply only after inspecting the preview
 sg run -p 'foo()' -r 'bar()' --update-all .
 ```
 
-`scripts/ast_grep_helper.py replace` does this automatically when `--apply` is set.
+The helper combines both steps internally when `--apply` is set, so run a separate dry run for review first and check the actual diff after applying.
 
 ---
 
@@ -269,7 +268,7 @@ ast-grep is a **structural** matcher. It does NOT know:
 
 - Whether two `foo` references point to the same variable.
 - Whether a variable is shadowed.
-- Whether a function is async, throws, returns a Promise.
+- Whether the callee at a call site is async, throws, or returns a Promise. A declaration's literal `async` modifier is a syntax query.
 - Whether a value flows from input to output.
 
 For those questions, use a real type-aware tool: TypeScript LSP, Pyright, Semgrep with type inference, CodeQL, etc.
@@ -283,16 +282,16 @@ ast-grep is great when *the syntactic shape* is what you care about: "find every
 When a pattern returns 0 matches and you can't see why:
 
 1. Open <https://ast-grep.github.io/playground.html>.
-2. Paste your code into the left pane, your pattern into the top-right.
+2. Use a public or synthetic example in the left pane and your pattern in the top-right. Keep private code local unless the user authorizes sending it.
 3. The bottom-right shows the parsed AST and which nodes matched (highlighted) or failed.
 
 Or locally:
 
 ```bash
-sg run -p '<pattern>' --lang <lang> --debug-query=ast --stdin <<< '<sample-code>'
+sg run -p 'console.log($MSG)' --lang js --debug-query=ast --stdin <<< 'console.log("hello")'
 ```
 
-stderr shows the parsed pattern; stdout shows the JSON match result. If the pattern shows up as `ERROR (XXX)`, it doesn't parse.
+Stderr shows the query tree; stdout shows matches (JSON if requested). Check both to distinguish a bad query from a valid query that finds nothing.
 
 ---
 

@@ -174,16 +174,14 @@ tasks:
     cmds:
       - goose -dir internal/store/migrations postgres "$DATABASE_URL" up
 
-  migrate:down:
-    cmds:
-      - goose -dir internal/store/migrations postgres "$DATABASE_URL" down
-
   ci:
     desc: Everything CI does, locally
     deps: [fmt, lint, test, build]
 ```
 
 `task` (no args) runs format + lint + test in parallel where possible. `task ci` runs the full pipeline.
+
+Test down migrations against a disposable database, not the application's `DATABASE_URL`. Keep shared database rollbacks out of the bootstrap Taskfile.
 
 ## `go.mod` template
 
@@ -315,10 +313,10 @@ Go 1.23+ HTTP service for {one-line purpose}.
 - `slog` for all logs; never `log.*`, never `fmt.Println`
 - `context.Context` first arg for every public function
 - Errors wrapped with `%w`; check with `errors.Is/As`
-- 250 pure LOC ceiling per file — split before adding lines
+- Group code by responsibility, not file length
 ```
 
-The skill's `cmd/new-project.go` writes this file with project-specific values filled in.
+The skill's `scripts/go/new-project.py` uses `templates/AGENTS.md.tmpl` for project-specific values.
 
 ## Sources
 

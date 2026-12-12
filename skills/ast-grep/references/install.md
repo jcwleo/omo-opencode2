@@ -1,6 +1,6 @@
 # Install ast-grep
 
-The skill ships an `install.sh` (POSIX) and `install.ps1` (Windows) that try every reasonable method in priority order and fall back to a GitHub release download as a last resort. **You usually do not need to read this page.** Run the installer:
+Use an existing binary if available. Agents must get the user's permission before invoking an installer, changing editor or shell configuration, downloading a binary, or removing an installation. The skill ships `install.sh` (POSIX) and `install.ps1` (Windows), with package-manager and GitHub release fallbacks:
 
 ```bash
 bash install.sh                        # macOS / Linux / WSL / Git Bash

@@ -20,5 +20,5 @@ Go 1.23+ $short_purpose service.
 - `slog` for all logs; never `log.*`, never `fmt.Println` in libs
 - `context.Context` first arg for every public function with I/O
 - Errors wrapped with `%w`; check with `errors.Is/As`
-- 250 pure LOC ceiling per file
-- Tests follow Given/When/Then; less mock the better
+- Group code by responsibility, not file length
+- Test observable behavior with realistic inputs and isolated fixtures

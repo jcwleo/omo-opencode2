@@ -1,6 +1,6 @@
 # One-Liners and Disposable Scripts
 
-Production hygiene with throwaway ergonomics. Go scripts get the same strict lints, the same type discipline, the same 250 LOC ceiling. The difference: they live as single `.go` files invoked via `go run`, not as full modules.
+For a focused one-off task, a single `.go` file invoked via `go run` may be enough. Keep the project's type and error-handling conventions.
 
 Python has PEP 723 + `uv run`. Rust has `rust-script`. **Go has `go run` directly** — no extra tooling needed.
 
@@ -120,7 +120,7 @@ Even a 30-line script follows the philosophy:
 
 6. **slog for output if it must be parseable.** `fmt.Println` for one-shot terminal output is fine.
 
-7. **No more than 250 pure LOC.** If it grows, it stops being a script and becomes a subcommand of your CLI tool.
+7. Consider a subcommand when the script becomes a maintained part of the CLI.
 
 ---
 

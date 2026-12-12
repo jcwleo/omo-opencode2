@@ -280,7 +280,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 `tea.Batch` runs commands concurrently. The framework collects their results in the order they arrive.
 
-When the model exceeds 250 LOC, split by sub-model into separate files:
+If the model manages independently evolving views, consider splitting by sub-model:
 
 ```
 internal/ui/

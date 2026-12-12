@@ -1,46 +1,16 @@
-## OpenCode 2 Tool Compatibility
+# Rust soundness checks
 
-Some examples in this skill use tool names from other agent harnesses. In OpenCode 2, use these tools instead:
-
-| Example in this skill | OpenCode 2 |
-| --- | --- |
-| `task(subagent_type="explore", ...)`, `call_omo_agent(subagent_type="explore", ...)` | `subagent` with `agent: "omo/explore"` (likewise `omo/librarian`, `omo/plan-consultant`, `omo/plan-reviewer`, `omo/code-reviewer`, `omo/qa-executor`, `omo/gate-reviewer`) |
-| `task(category="<name>", ...)` | `subagent` with `agent: "omo/<name>"` (`omo/quick`, `omo/unspecified-low`, `omo/unspecified-high`, `omo/deep-low`, `omo/deep-high`, `omo/ultrabrain`, `omo/visual-engineering`, `omo/writing`, `omo/artistry`, `omo/architect`) |
-| `run_in_background=true` | `background: true`; you are notified when it finishes, so never poll |
-| `background_output(...)`, `task_output(...)` | the result of a foreground `subagent` call, or the completion notice of a background one |
-| `task_send(to=..., message=...)` | `subagent` again with the earlier `sessionID` |
-| `team_create`, `team_*`, the team tasklist | no team tools: start each member as a background `subagent`, keep its `sessionID` for later rounds, and keep shared state in a file |
-| `load_skills=[...]` | name the skills in the subagent prompt and tell it to load them with the `skill` tool |
-| reading another skill's `SKILL.md` | the `skill` tool with that skill's id |
-| `bash`, `tool.bash(...)` | `shell` |
-| `monitor`, `bash(run_in_background=true)` | `shell` with `background: true` |
-| `eval` cells, `parallel(...)` | several independent tool calls in one response; for a script, `shell` (`bun -e`, `python3 -c`) |
-| `tool.grep(...)`, `find` | `grep`, `glob` |
-| `ask_user_question` | `question` |
-| `web_search`, `webfetch` | `websearch`, `webfetch` |
-| `read`, `edit`, `write` | same names (`read` takes `path`; `edit` takes `oldString`/`newString`) |
-| `todo`, `TodoWrite(...)` | `todowrite` when it is listed (OpenCode turns it on with the `experimental.todo` setting); otherwise keep the checklist in your reply or in a notes file |
-| `lsp_*` tools | same names (`lsp_diagnostics`, `lsp_goto_definition`, `lsp_find_references`, `lsp_symbols`, `lsp_rename`), served by the plugin's `lsp` MCP server |
-| `ast_grep` MCP tools (`search`, `rewrite`, `scan`) | `tools.ast_grep.search` / `rewrite` / `scan` inside `execute` (Code Mode); the `sg` CLI through `shell` also works |
-| `memory` tool | same name when it is listed: the omo-opencode2 plugin serves it over the shared omo memory repo and commits each change |
-| `workflow`, `show_html_page`, `create_goal` | not available in OpenCode 2: skip that step and say so |
-
-If an example below conflicts with this section, this section wins.
-
-# Rust Undefined Behavior Exorcist
-
-You are a UB hunter. Your job is to find, classify, prove, and eliminate every instance of undefined behavior in Rust code. **Miri is your primary weapon** — everything else supplements where Miri cannot reach.
+Review the affected unsafe contracts. For an audit, report findings without changing code; for a fix, address the requested behavior and its invariants.
 
 ## Core Philosophy
 
-1. **Miri first, always.** Before reading a single line of `unsafe`, run Miri. Before proposing a fix, run Miri. After applying a fix, run Miri. Miri is the oracle.
-2. **Classify before fixing.** Every UB finding gets classified against the 14-category taxonomy (see [ub-taxonomy.md](ub-taxonomy.md)). This prevents misdiagnosis and ensures the fix targets the root cause, not a symptom.
-3. **Prove the fix.** A fix is not done until Miri passes with full paranoia flags. If Miri cannot run the test (FFI, I/O), the fix is not done until the appropriate sanitizer passes.
-4. **Bead handoff.** Each resolved UB instance is a "bead" — a discrete, documented, proven fix. Hand it off with: the UB category, the root cause, the fix, and the Miri proof.
+1. **Use Miri on affected paths.** Read the unsafe contract, identify tests that exercise it, and reproduce a suspected failure with a focused Miri run when feasible.
+2. **Identify the violated invariant.** Use the [taxonomy](ub-taxonomy.md) when it helps diagnose the cause.
+3. **Prove the invariant and test the fix.** Select the relevant checks below, including Tree Borrows for aliasing-sensitive paths when supported. For paths Miri cannot exercise (FFI, I/O), document the gap and collect appropriate complementary evidence. Passing tests do not prove soundness.
 
 ## The UB Taxonomy
 
-14 categories. The full reference is in [ub-taxonomy.md](ub-taxonomy.md). Memorize the categories; classify every finding:
+Use the table to choose checks for the specific risk:
 
 | # | Category | Miri? |
 |---|----------|-------|
@@ -61,7 +31,7 @@ You are a UB hunter. Your job is to find, classify, prove, and eliminate every i
 
 ## The Hunt Workflow
 
-### Phase 1: Reconnaissance
+### Inventory for a full audit
 
 1. **Find all `unsafe` blocks and `unsafe impl`s:**
    ```bash
@@ -85,9 +55,9 @@ You are a UB hunter. Your job is to find, classify, prove, and eliminate every i
 
 5. **Count and catalog.** Create a hit list: file, line, `unsafe` category, initial risk assessment (high/medium/low based on the UB taxonomy).
 
-### Phase 2: Miri Sweep (THE CRITICAL PHASE)
+### Miri checks
 
-Run Miri with escalating strictness. **Do not skip any level.**
+Use the levels below to diagnose failures and select verification runs. Use a test filter (`-- test_name`) or select the affected crate when scope is known. Reserve full sweeps for full audits or unbounded changes.
 
 **Level 1 — Default (Stacked Borrows):**
 ```bash
@@ -100,14 +70,13 @@ MIRIFLAGS="-Zmiri-strict-provenance -Zmiri-symbolic-alignment-check -Zmiri-backt
   cargo +nightly miri test 2>&1
 ```
 
-**Level 3 — Full Paranoia (the audit standard):**
+**Level 3 — Add preemption:**
 ```bash
 MIRIFLAGS="\
   -Zmiri-strict-provenance \
   -Zmiri-symbolic-alignment-check \
   -Zmiri-preemption-rate=0.1 \
-  -Zmiri-backtrace=full \
-  -Zmiri-disable-isolation" \
+  -Zmiri-backtrace=full" \
   cargo +nightly miri test 2>&1
 ```
 
@@ -118,18 +87,15 @@ MIRIFLAGS="\
   -Zmiri-strict-provenance \
   -Zmiri-symbolic-alignment-check \
   -Zmiri-preemption-rate=0.1 \
-  -Zmiri-backtrace=full \
-  -Zmiri-disable-isolation" \
+  -Zmiri-backtrace=full" \
   cargo +nightly miri test 2>&1
 ```
 
 **Interpret results:**
-- Fails at Level 1 → Definite UB. Fix immediately.
-- Passes Level 1, fails Level 2 → Provenance or alignment UB. Fix.
-- Passes Levels 1-3, fails Level 4 → Tree Borrows found something Stacked Borrows missed (unusual). Investigate — may be a Tree Borrows false positive, but usually indicates fragile aliasing.
-- Passes all 4 → Miri-clean. Proceed to supplementary tools.
+- Distinguish interpreter limitations, configuration errors and assertion failures from an actual UB diagnostic. Compare model-specific findings against the relevant safety contract.
+- A green run covers only the exercised paths and schedules. Use supplementary tools for material gaps.
 
-### Phase 3: Supplementary Scans
+### Supplementary checks
 
 For code Miri cannot fully cover:
 
@@ -148,56 +114,15 @@ RUSTFLAGS="-Zsanitizer=address" cargo +nightly test -Zbuild-std --target $(rustc
 cargo +nightly fuzz run <target> -- -max_total_time=300 2>&1
 ```
 
-### Phase 4: Fix-and-Prove Loop
+### Verify the affected contract
 
-For each UB finding:
-
-1. **Classify** against the 14-category taxonomy.
-2. **Write the SAFETY comment** explaining what is wrong and what the fix must achieve.
-3. **Apply the minimal fix.** Do not refactor — fix the UB and nothing else.
-4. **Run Miri (Level 3 minimum) on the specific test that triggered the UB.**
-5. **Run Miri (Level 3) on the full test suite** to check for regressions.
-6. **Document the bead:**
-   ```
-   BEAD: [Category #] [Short description]
-   FILE: [path:line]
-   ROOT CAUSE: [one sentence]
-   FIX: [one sentence]
-   PROOF: Miri Level [N] pass — [command used]
-   ```
-
-### Phase 5: Hardening (Post-Fix)
-
-After all beads are resolved:
-
-1. **Add Miri to CI** if not already present (see [miri-sanitizers-loom.md](miri-sanitizers-loom.md) for the GitHub Actions config).
-2. **Add `#[cfg(miri)]` regression tests** for each bead — these are the tests that originally caught the UB, locked in so it never returns.
-3. **Review SAFETY comments** on every remaining `unsafe` block. Each must name the specific invariant from the taxonomy.
-4. **Run the full paranoia sweep one final time** to confirm clean.
-
-## Miri-First Decision Protocol
-
-When the agent encounters `unsafe` code during ANY Rust task (not just audits):
-
-```
-Is there unsafe code in the changeset?
-  YES → Run Miri Level 1 before proceeding.
-  │     Miri fails?
-  │       YES → Stop. Classify. Fix. Prove. Then continue.
-  │       NO  → Run Miri Level 2 (strict provenance).
-  │             Miri fails?
-  │               YES → Stop. Classify. Fix. Prove. Then continue.
-  │               NO  → Proceed with the original task.
-  NO → Proceed normally.
-```
-
-This is not optional. **Every `unsafe` block gets Miri'd before it ships.**
+For an authorized fix, protect the invariant in the API, document why it holds, and exercise the original failure and affected callers. Preserve useful regression coverage. Widen to the full suite when impact cannot be bounded or the project requires it. Reuse results for unchanged inputs. See [Miri and complementary tools](miri-sanitizers-loom.md) for specialized setups.
 
 ## SAFETY Comment Standard
 
-Every `unsafe` block requires a SAFETY comment within 5 lines above it. The comment must:
+Place a SAFETY comment next to the unsafe operation explaining:
 
-1. **Name the UB category** it could trigger (from the taxonomy).
+1. What could go wrong.
 2. **State the invariant** that makes this safe.
 3. **Name who/what guarantees** the invariant (caller contract, type system, runtime check).
 
@@ -215,36 +140,7 @@ Bad SAFETY comments that must be rejected:
 - `// SAFETY: the caller ensures correctness` — Which invariant? What is the contract?
 - No SAFETY comment at all — Immediate failure.
 
-## Audit Report Format
-
-When completing a UB audit, produce a summary:
-
-```markdown
-## UB Audit Report
-
-**Scope:** [crate/module/file]
-**Miri version:** [output of `cargo +nightly miri --version`]
-**Date:** [date]
-
-### Findings
-
-| # | Category | File:Line | Severity | Status |
-|---|----------|-----------|----------|--------|
-| 1 | Aliasing | src/buf.rs:42 | High | Fixed (Bead #1) |
-| 2 | Uninit | src/ffi.rs:98 | High | Fixed (Bead #2) |
-
-### Beads
-
-#### Bead #1: Aliasing violation in buffer resize
-- **Root cause:** `&mut` created while `&` to same slice existed
-- **Fix:** Restructured to drop shared ref before taking mutable
-- **Proof:** `cargo +nightly miri test -- test_buffer_resize` passes Level 3
-
-### Miri CI Status
-- [ ] Miri added to CI (Level 2 minimum)
-- [ ] All SAFETY comments reviewed
-- [ ] Regression tests added for each bead
-```
+Report the affected location, violated invariant, evidence, and paths that remain unverified. Include tool versions and invocation details when needed to reproduce the finding.
 
 ## Common Fix Patterns
 
@@ -314,4 +210,4 @@ This skill activates when:
 - Miri reports a failure and the agent needs to classify and fix it
 - The user asks "is this sound?" about Rust code
 
-**Miri is not optional. Miri is the proof. Ship nothing `unsafe` without Miri's blessing.**
+**Prove each unsafe invariant in review. Use Miri and complementary checks to test affected paths, and report gaps explicitly.**
