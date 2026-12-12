@@ -91,7 +91,7 @@ export async function registerAgy(ctx: Plugin.Context, binary: string, routes: R
       },
     })
   })
-  if (routes.size > 0) await registerAgySubagents(ctx, runner, routes)
+  await registerAgySubagents(ctx, runner, routes)
 
   return () => runner.stop()
 }

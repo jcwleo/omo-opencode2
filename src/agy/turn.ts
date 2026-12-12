@@ -1,8 +1,9 @@
-import { isAbsolute, relative } from "node:path"
-import { isRecord } from "../omo/shared.ts"
+import { lstat, realpath } from "node:fs/promises"
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
+import { isRecord, wildcardMatches } from "../omo/shared.ts"
 import type { PermissionOutcome } from "./acp.ts"
 
-export type PermissionCheck = { readonly action: string; readonly resources: readonly string[]; readonly title: string }
+export type PermissionCheck = { readonly action: string; readonly resources: readonly string[]; readonly title: string; readonly paths?: readonly string[] }
 
 export type TurnOutcome = { readonly kind: "finished"; readonly stopReason: string } | { readonly kind: "failed"; readonly error: string }
 
@@ -29,10 +30,10 @@ export function permissionCheckFor(toolCall: Record<string, unknown>): Permissio
     case "edit":
     case "delete":
     case "move":
-      return { action: "edit", resources: paths.length > 0 ? paths : [title], title }
+      return { action: "edit", resources: paths.length > 0 ? paths : [title], title, paths }
     case "read":
     case "search":
-      return { action: "read", resources: paths.length > 0 ? paths : [title], title }
+      return { action: "read", resources: paths.length > 0 ? paths : [title], title, paths }
     case "execute":
       return { action: "shell", resources: [text(input.CommandLine) ?? title], title }
     case "fetch":
@@ -40,6 +41,51 @@ export function permissionCheckFor(toolCall: Record<string, unknown>): Permissio
     default:
       return { action: "agy", resources: [text(toolCall.name) ?? title], title }
   }
+}
+
+function workspaceResource(cwd: string, path: string): string {
+  const resource = relative(cwd, path)
+  return resource === ".." || resource.startsWith(`..${sep}`) || isAbsolute(resource) ? path : resource || "."
+}
+
+const missingPath = (error: unknown): boolean => isRecord(error) && error.code === "ENOENT"
+
+async function resolveFilePath(path: string): Promise<string> {
+  try {
+    return await realpath(path)
+  } catch (error) {
+    if (!missingPath(error) || dirname(path) === path) throw error
+    // An edit can create a new path. Resolve its existing parents, but never treat a dangling link as missing.
+    const entry = await lstat(path).catch((failure: unknown) => {
+      if (!missingPath(failure)) throw failure
+      return undefined
+    })
+    if (entry !== undefined) throw error
+    return join(await resolveFilePath(dirname(path)), basename(path))
+  }
+}
+
+type PathRule = { readonly action: string; readonly resource: string; readonly effect: string }
+
+export async function permissionResources(check: PermissionCheck, cwd: string, rules: readonly PathRule[]): Promise<string[]> {
+  if (check.paths === undefined || check.paths.length === 0) return [...check.resources]
+  const root = await realpath(cwd)
+  const restrictions = rules.filter((rule) => rule.effect !== "allow" && wildcardMatches(rule.action, check.action))
+  const aliases = (base: string, absolute: string): string[] => {
+    const resource = workspaceResource(base, absolute)
+    // Keep an absolute alias when a rule would otherwise lose its match after normalization.
+    return resource !== absolute && restrictions.some((rule) => wildcardMatches(rule.resource, absolute) && !wildcardMatches(rule.resource, resource))
+      ? [resource, absolute]
+      : [resource]
+  }
+  const resources = await Promise.all(check.paths.map(async (path) => {
+    const absolute = resolve(cwd, path)
+    // Do not authorize a lexical rewrite of `..` that could traverse a symlink before leaving its parent.
+    if (path.split(sep).includes("..")) return [absolute, path]
+    const resolved = await resolveFilePath(absolute)
+    return [...aliases(cwd, absolute), ...aliases(root, resolved)]
+  }))
+  return [...new Set(resources.flat())]
 }
 
 export function chooseOption(options: unknown, allowed: boolean): PermissionOutcome {
@@ -51,7 +97,7 @@ export function chooseOption(options: unknown, allowed: boolean): PermissionOutc
 function statusLine(outcome: TurnOutcome): string {
   switch (outcome.kind) {
     case "finished":
-      return `finished (${outcome.stopReason})`
+      return `${backgroundState(outcome)} (${outcome.stopReason})`
     case "failed":
       return `failed: ${outcome.error}`
   }
@@ -66,12 +112,13 @@ function outcomeNote(outcome: TurnOutcome): string | undefined {
   }
 }
 
-export function backgroundState(outcome: TurnOutcome): "completed" | "failed" {
-  switch (outcome.kind) {
-    case "finished":
-      return "completed"
-    case "failed":
-      return "failed"
+export function backgroundState(outcome: TurnOutcome): "completed" | "cancelled" | "interrupted" | "failed" {
+  if (outcome.kind === "failed") return "failed"
+  switch (outcome.stopReason) {
+    case "end_turn": return "completed"
+    case "cancelled": return "cancelled"
+    case "refusal": return "failed"
+    default: return "interrupted"
   }
 }
 

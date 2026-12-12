@@ -1,5 +1,5 @@
-import { appendFileSync, existsSync, watch, writeFileSync } from "node:fs"
-import { basename, dirname, join } from "node:path"
+import { appendFileSync, existsSync, readFileSync, watch, writeFileSync } from "node:fs"
+import { basename, dirname, join, resolve } from "node:path"
 
 // Stands in for `agy acp`: answers the ACP calls the plugin makes and logs every message it receives. A prompt
 // containing `WRITE <file>` asks permission for a write_file edit and performs it only when allowed; `WAIT <path>`
@@ -42,16 +42,19 @@ function appears(path: string): Promise<void> {
 async function prompt(sessionId: string, text: string): Promise<string> {
   const signal = /WAIT (\S+)/.exec(text)?.[1]
   if (signal !== undefined) await appears(signal)
-  const target = /WRITE (\S+)/.exec(text)?.[1]
+  const [, operation, target] = /\b(WRITE|READ) (\S+)/.exec(text) ?? []
   if (target === undefined) return `fake agy ${sessionId} received: ${text}`
-  const path = join(sessions.get(sessionId) ?? process.cwd(), target)
-  const toolCall = { toolCallId: `call-${target}`, name: "write_file", kind: "edit", title: `File ${target}`, status: "pending", locations: [{ path }], rawInput: { Path: path } }
+  const path = resolve(sessions.get(sessionId) ?? process.cwd(), target)
+  const writing = operation === "WRITE"
+  const toolCall = { toolCallId: `call-${target}`, name: writing ? "write_file" : "read_file", kind: writing ? "edit" : "read", title: `File ${target}`, status: "pending", locations: [{ path }], rawInput: { Path: path } }
   update(sessionId, { sessionUpdate: "tool_call", ...toolCall })
   const answer = await askPermission(sessionId, toolCall)
   const allowed = typeof answer === "object" && answer !== null && JSON.stringify(answer).includes('"optionId":"allow"')
-  if (allowed) writeFileSync(path, "written by fake agy\n")
   update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: allowed ? "completed" : "failed" })
-  return allowed ? `wrote ${target}` : `write to ${target} was denied`
+  if (!allowed) return `${writing ? "write to" : "read of"} ${target} was denied`
+  if (!writing) return `read ${target}: ${readFileSync(path, "utf8")}`
+  writeFileSync(path, "written by fake agy\n")
+  return `wrote ${target}`
 }
 
 async function handle(message: Message): Promise<void> {
@@ -71,7 +74,7 @@ async function handle(message: Message): Promise<void> {
       return send({ id: message.id, result: { sessionId: id } })
     }
     case "session/resume":
-      if (!sessionId.startsWith("fake-")) return send({ id: message.id, error: { code: -32603, message: `Failed to read session ${sessionId}` } })
+      if (!sessionId.startsWith("fake-") || existsSync(join(String(params.cwd), `.expired-${sessionId}`))) return send({ id: message.id, error: { code: -32603, message: `Failed to read session ${sessionId}` } })
       sessions.set(sessionId, String(params.cwd))
       return send({ id: message.id, result: {} })
     case "session/set_config_option":
@@ -82,7 +85,7 @@ async function handle(message: Message): Promise<void> {
       const text = blocks.map((block: { text?: string }) => block.text ?? "").join("")
       if (text.includes("FAIL")) return send({ id: message.id, error: { code: -32603, message: "fake agy failed the turn" } })
       update(sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: await prompt(sessionId, text) } })
-      return send({ id: message.id, result: { stopReason: "end_turn" } })
+      return send({ id: message.id, result: { stopReason: /^STOP (\w+)$/.exec(text)?.[1] ?? "end_turn" } })
     }
     default:
       return send({ id: message.id, error: { code: -32601, message: `method not found: ${message.method}` } })

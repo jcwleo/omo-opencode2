@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test"
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdir, mkdtemp, rm, symlink } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { categoryAppendFor } from "../../src/agents/index.ts"
+import { WORKER_BOUNDARIES } from "../../src/prompts/lightweight.ts"
 import routing from "../../src/agents/routing.generated.json"
-import { PLUGIN_ROOT, Sandbox, newSessionID, textOf, toolExchanges, waitFor } from "./harness.ts"
+import { PLUGIN_ROOT, Sandbox, lastUserText, newSessionID, textOf, toolExchanges, toolNames, waitFor } from "./harness.ts"
 import { STUB_ENV, startStubProvider, stubProviderConfig, type StubCall } from "./stub-provider.ts"
 
 // The agy tool and agy-routed subagents run against tests/e2e/fake-agy, an ACP stand-in put first on PATH, while a
@@ -18,8 +19,12 @@ const ROUTED_MODEL = routing.categories[ROUTED].chain[0]?.model ?? ""
 const DENIED_ROUTE = "omo/artistry"
 const OVERRIDDEN = "omo/writing"
 const UNSTARTABLE = "omo/ultrabrain"
+const QA = "omo/qa-executor"
 const queue: StubCall[] = []
+const reports = new EventTarget()
 const provider = startStubProvider((body) => {
+  const text = lastUserText(body)
+  if (text.includes("<background-result")) reports.dispatchEvent(new CustomEvent("report", { detail: text }))
   const next = queue[0]
   const offered = next !== undefined && body.messages.at(-1)?.role !== "tool" && (body.tools ?? []).some((tool) => tool.function.name === next.name)
   if (!offered || next === undefined) return { text: "ok" }
@@ -33,13 +38,14 @@ let logDir: string
 beforeAll(async () => {
   logDir = await mkdtemp(join(tmpdir(), "omo-oc2-agy-"))
   box = await Sandbox.create({
-    pluginOptions: { mcp: false, models: { [DENIED_ROUTE]: "agy/gemini-4-neon-low", [OVERRIDDEN]: MODEL, [UNSTARTABLE]: "agy/bogus-model", "omo/quick": MODEL } },
+    pluginOptions: { mcp: false, models: { [DENIED_ROUTE]: "agy/gemini-4-neon-low", [OVERRIDDEN]: MODEL, [UNSTARTABLE]: "agy/bogus-model", [QA]: "agy/gemini-4-neon-low", "omo/quick": MODEL } },
     env: { ...STUB_ENV, PATH: `${join(PLUGIN_ROOT, "tests/e2e/fake-agy")}:${process.env.PATH ?? ""}`, FAKE_AGY_LOG: join(logDir, "fake-agy.jsonl") },
     providers: { stub: stubProviderConfig(provider.baseURL, ["agy-stub"]) },
     config: {
-      permissions: [{ action: "edit", resource: "*blocked.txt", effect: "deny" }],
+      permissions: ["*blocked.txt", "*/absolute-denied.txt"].map((resource) => ({ action: "edit", resource, effect: "deny" })),
       agents: {
         [ROUTED]: { permissions: [{ action: "edit", resource: "*routed-only.txt", effect: "deny" }] },
+        [QA]: { permissions: [{ action: "read", resource: "src/index.ts", effect: "deny" }] },
         sisyphus: { permissions: [{ action: "subagent", resource: DENIED_ROUTE, effect: "deny" }] },
       },
     },
@@ -84,6 +90,14 @@ function fakeReceived(method: string): Record<string, unknown>[] {
 }
 
 describe("agy tool over ACP (fake agy, scripted provider)", () => {
+  test.each(["omo/quick", "omo/standard", "omo/deep", "omo/architect"])("%s cannot re-delegate through the direct agy tool", async (agent) => {
+    const session = newSessionID()
+    await box.run(session, "check tools", { agent, model: MODEL })
+    const tools = toolNames(box.lastRequest(session))
+    expect(tools).not.toContain("agy")
+    expect(tools.includes("subagent")).toBe(agent === "omo/standard" || agent === "omo/deep")
+  })
+
   test("the call returns its session at once and the report wakes the parent session", async () => {
     const session = await call("agy", { prompt: "hello from the parent" })
     const sessionID = /fake-[0-9a-f-]+/.exec(result(session, "agy"))?.[0]
@@ -91,10 +105,10 @@ describe("agy tool over ACP (fake agy, scripted provider)", () => {
     expect(await notice(session, "<agy sessionID=", "received: hello from the parent")).toContain(`sessionID="${sessionID}"`)
   })
 
-  test("an edit the calling agent's rules deny is refused and never written", async () => {
-    const session = await call("agy", { prompt: "WRITE blocked.txt" })
-    await notice(session, "<agy sessionID=", "write to blocked.txt was denied")
-    expect(box.file("blocked.txt")).toBeUndefined()
+  test.each(["blocked.txt", "absolute-denied.txt"])("the calling agent's deny rule prevents writing %s", async (path) => {
+    const session = await call("agy", { prompt: `WRITE ${path}` })
+    expect(await notice(session, "<agy sessionID=", path)).toContain(`write to ${path} was denied`)
+    expect(box.file(path)).toBeUndefined()
   })
 
   test("an edit the rules allow is approved and written", async () => {
@@ -133,13 +147,50 @@ function nativeChild(session: string): Promise<boolean> {
 
 const childOf = (session: string): string => (JSON.parse(result(session, "subagent")) as { sessionID: string }).sessionID
 
-type AgyRecord = { readonly state?: string; readonly model?: string; readonly rounds?: readonly { readonly task?: string; readonly reply?: string; readonly error?: string }[] }
+type AgyRecord = { readonly state?: string; readonly model?: string; readonly agySessionID?: string; readonly rounds?: readonly { readonly task?: string; readonly reply?: string; readonly error?: string }[] }
 
 async function agyRecord(child: string): Promise<AgyRecord> {
   return (await box.api<{ data: { metadata?: AgyRecord } }>("session.get", { sessionID: child })).data.metadata ?? {}
 }
 
 describe("omo subagents routed to agy by a leading agy rung or models: agy/<id>", () => {
+  test("QA can edit evidence through ACP but cannot edit other paths", async () => {
+    const evidence = ".omo/evidence"
+    await mkdir(join(box.project, evidence))
+    await symlink(box.root, join(box.project, evidence, "outside"), "dir")
+
+    const allowed = await call("subagent", { agent: QA, prompt: `WRITE ${evidence}/result.txt` })
+    expect(await notice(allowed, "<background-result", `${evidence}/result.txt`)).toContain(`wrote ${evidence}/result.txt`)
+    expect(box.file(`${evidence}/result.txt`)).toBe("written by fake agy\n")
+
+    for (const path of ["qa-other.txt", `${evidence}/../qa-other.txt`, `${evidence}/outside/qa-outside.txt`, join(box.root, "qa-external.txt")]) {
+      const denied = await call("subagent", { agent: QA, prompt: `WRITE ${path}` })
+      expect(await notice(denied, "<background-result", path)).toContain(`write to ${path} was denied`)
+    }
+    expect(["home/project/qa-other.txt", "home/project/.omo/qa-other.txt", "qa-outside.txt", "qa-external.txt"].filter((path) => existsSync(join(box.root, path)))).toEqual([])
+  })
+
+  test("an ACP read observes the routed agent's workspace-relative deny rule", async () => {
+    const denied = await call("subagent", { agent: QA, prompt: "READ src/index.ts" })
+    expect(await notice(denied, "<background-result", "src/index.ts")).toContain("read of src/index.ts was denied")
+  })
+
+  test.each([["cancelled", "cancelled"], ["max_tokens", "interrupted"], ["unknown", "interrupted"], ["refusal", "failed"]])("records and delivers an abnormal stop: %s", async (reason, state) => {
+    const prompt = `STOP ${reason}`
+    const report = Promise.withResolvers<string>()
+    const listener = (event: Event) => {
+      if (event instanceof CustomEvent && typeof event.detail === "string" && event.detail.includes(`received: ${prompt}`)) report.resolve(event.detail)
+    }
+    reports.addEventListener("report", listener)
+    try {
+      const child = childOf(await call("subagent", { agent: ROUTED, prompt }))
+      expect(await report.promise).toContain(`sessionID="${child}" state="${state}"`)
+      expect(await agyRecord(child)).toMatchObject({ state, rounds: [{ task: prompt, stopReason: reason, state }] })
+    } finally {
+      reports.removeEventListener("report", listener)
+    }
+  }, 30_000)
+
   test("a routed subagent runs on agy behind a child session and reports like a native subagent", async () => {
     const session = await call("subagent", { agent: ROUTED, prompt: "draw a button" })
     const output = JSON.parse(result(session, "subagent")) as { sessionID: string; status: string }
@@ -175,7 +226,7 @@ describe("omo subagents routed to agy by a leading agy rung or models: agy/<id>"
     const session = await call("subagent", { agent: ROUTED, prompt: "style a card" })
     await notice(session, "<background-result", "received: style a card")
     const created = fakeReceived("session/new").slice(sessionsBefore)
-    expect(created.map((params) => (params._meta as { antigravity?: { systemPrompt?: { append?: string } } } | undefined)?.antigravity?.systemPrompt?.append)).toEqual([categoryAppendFor(ROUTED, ROUTED_MODEL)])
+    expect(created.map((params) => (params._meta as { antigravity?: { systemPrompt?: { append?: string } } } | undefined)?.antigravity?.systemPrompt?.append)).toEqual([`${categoryAppendFor(ROUTED, ROUTED_MODEL)}\n\n${WORKER_BOUNDARIES}`])
     expect(fakeReceived("session/set_config_option").map((params) => params.value)).toContain(ROUTED_MODEL)
   })
 
@@ -193,6 +244,13 @@ describe("omo subagents routed to agy by a leading agy rung or models: agy/<id>"
     await notice(second, `<background-result kind="subagent" sessionID="${child}"`, "received: second round")
     expect(fakeReceived("session/resume").map((params) => params.sessionId)).toContain(agySession)
     expect((await agyRecord(child)).rounds?.map((round) => round.task)).toEqual(["first round", "second round"])
+    await box.writeProjectFile(`.expired-${agySession}`, "")
+    const failed = await call("subagent", { agent: ROUTED, prompt: "third round", sessionID: child })
+    expect(result(failed, "subagent")).toContain(`Failed to read session ${agySession}`)
+    const record = await agyRecord(child)
+    expect(record.state).toBe("failed")
+    expect(record.rounds?.map((round) => round.task)).toEqual(["first round", "second round", "third round"])
+    expect(record.rounds?.at(-1)?.error).toContain(`Failed to read session ${agySession}`)
   })
 
   test("the caller's subagent rules still block a routed agent", async () => {

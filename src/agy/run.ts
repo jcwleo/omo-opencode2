@@ -1,7 +1,7 @@
 import type { Plugin } from "@opencode/plugin"
 import { isRecord } from "../omo/shared.ts"
 import { AcpConnection, type PermissionOutcome } from "./acp.ts"
-import { chooseOption, permissionCheckFor, TurnLog, type TurnOutcome } from "./turn.ts"
+import { chooseOption, permissionCheckFor, permissionResources, TurnLog, type TurnOutcome } from "./turn.ts"
 
 export type PermissionRules = { readonly sessionID: string; readonly agent: string }
 
@@ -23,6 +23,8 @@ export class AgyError extends Error {
   override readonly name = "AgyError"
 }
 
+export class AgyBusyError extends AgyError {}
+
 const CLIENT_CAPABILITIES = { fs: { readTextFile: false, writeTextFile: false }, terminal: false }
 
 export const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error))
@@ -38,7 +40,7 @@ export class AgyRunner {
 
   async start(request: AgyRunRequest): Promise<AgyRun> {
     if (request.resume !== undefined && this.running.has(request.resume)) {
-      throw new AgyError(`agy session ${request.resume} is still running; continue it after its report arrives`)
+      throw new AgyBusyError(`agy session ${request.resume} is still running; continue it after its report arrives`)
     }
     const cwd = this.ctx.location.directory
     const log = new TurnLog(cwd)
@@ -47,12 +49,14 @@ export class AgyRunner {
       permission: (params) => this.decide(params, request.rules, log),
     })
     this.connections.add(connection)
+    if (request.resume !== undefined) this.running.add(request.resume)
     const release = (): void => {
       connection.close()
       this.connections.delete(connection)
     }
     const sessionID = await this.open(connection, request).catch((error: unknown) => {
       release()
+      if (request.resume !== undefined) this.running.delete(request.resume)
       throw error
     })
     this.running.add(sessionID)
@@ -77,7 +81,12 @@ export class AgyRunner {
   private async decide(params: Record<string, unknown>, rules: PermissionRules, log: TurnLog): Promise<PermissionOutcome> {
     const check = permissionCheckFor(isRecord(params.toolCall) ? params.toolCall : {})
     try {
-      await this.ctx.permission.assert({ sessionID: rules.sessionID, agent: rules.agent, action: check.action, resources: [...check.resources], metadata: { title: check.title, via: "agy" } })
+      let resources = [...check.resources]
+      if (check.paths?.length) {
+        const [agent, session] = await Promise.all([this.ctx.agent.get({ agentID: rules.agent }), this.ctx.session.get({ sessionID: rules.sessionID })])
+        resources = await permissionResources(check, this.ctx.location.directory, [...agent.data.permissions, ...(session.permissions ?? [])])
+      }
+      await this.ctx.permission.assert({ sessionID: rules.sessionID, agent: rules.agent, action: check.action, resources, metadata: { title: check.title, via: "agy" } })
       return chooseOption(params.options, true)
     } catch (error) {
       // Any failure to obtain approval is a refusal; the reason goes into the report.
