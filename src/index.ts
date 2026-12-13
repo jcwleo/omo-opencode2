@@ -19,15 +19,16 @@ export default Plugin.define({
   id: "omo-opencode2",
   async setup(ctx) {
     const enabled = (option: string): boolean => ctx.options[option] !== false
-    const astraIds: string[] = []
-    if (enabled("gpt62AstraLimits")) astraIds.push("gpt-6.2-astra", "gpt-6.2-astra-fast", "gpt-6.2-astra-ultrafast")
-    if (enabled("gpt63AstraLimits")) astraIds.push("gpt-6.3-astra", "gpt-6.3-astra-fast")
-    if (astraIds.length > 0) {
+    const limitedModelIds: string[] = []
+    if (enabled("gpt62AstraLimits")) limitedModelIds.push("gpt-6.2-astra", "gpt-6.2-astra-fast", "gpt-6.2-astra-ultrafast")
+    if (enabled("gpt63AstraLimits")) limitedModelIds.push("gpt-6.3-astra", "gpt-6.3-astra-fast")
+    if (enabled("gpt62SolLimits")) limitedModelIds.push("gpt-6.2-sol", "gpt-6.2-sol-fast", "gpt-6.2-sol-ultrafast")
+    if (limitedModelIds.length > 0) {
       await ctx.model.transform((editor) => {
-        for (const id of astraIds) {
+        for (const id of limitedModelIds) {
           if (!editor.get("openai", id)) continue
           editor.update("openai", id, (model) => {
-            model.limit = { context: 728_000, input: 600_000, output: 128_000 }
+            model.limit = { context: 600_000, input: 472_000, output: 128_000 }
           })
         }
       })
