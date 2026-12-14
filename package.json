@@ -15,7 +15,7 @@
     "runtime"
   ],
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "bun check --no-script",
     "test:e2e": "bun test tests/e2e",
     "test:e2e:stub": "OMO_E2E_MODEL=stub bun test tests/e2e",
     "eval:static": "bun scripts/eval/static.ts",
