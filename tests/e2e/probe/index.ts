@@ -6,7 +6,7 @@ function record(entry: Record<string, unknown>): void {
   if (LOG !== undefined) appendFileSync(LOG, `${JSON.stringify({ at: Date.now(), ...entry })}\n`)
 }
 
-const EVENT_TYPES = new Set(["session.execution.started", "session.execution.succeeded", "session.execution.failed", "session.execution.interrupted"])
+const EVENT_TYPES = new Set(["session.execution.started", "session.execution.succeeded", "session.execution.failed", "session.execution.interrupted", "session.tool.called"])
 
 export default {
   id: "omo-e2e-probe",

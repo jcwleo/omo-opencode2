@@ -12,6 +12,7 @@ OpenCode 2 서버 플러그인(`@opencode/plugin`)만 다루며, V1(`@opencode-a
 |---|---|---|
 | 스킬 19개 등록 (GPT-6.2용 ultrawork 변형은 내부 전용) | `src/skills/` | `ctx.skill.transform`. `skills/browser/`는 내장 `browser`와 구분해 `omo-browser` 및 `/omo-browser`로 등록 |
 | `/<스킬>` 커맨드 19개 | `src/commands/` | `ctx.command.transform` → 스킬을 붙여 `ctx.session.prompt` |
+| `/persistent` 지속 작업 모드 | `src/hooks/persistent*.ts`, `src/prompts/persistent.ts` | 켠 세션에서만 작업 추적, 시간 조회·대기, 비동기 메시지·질문 제공. 기존 모델·추론 강도·권한은 그대로 유지 |
 | `ulw`/`ultrawork` 실행·해제 | `src/prompts/` | `ulw로 고쳐줘`는 최초 실행 시 전문, 재호출 시 알림. `ulw 쓰지 마`, `ulw 모드 해제해줘`는 활성 상태를 해제. 해제·압축 후 다시 호출하면 전문을 첨부. `ulw 사용해도 돼?` 같은 질문은 상태를 바꾸지 않음 |
 | GPT-6.2 전용 ultrawork 본문 | `src/prompts/` | 스킬 첨부 메시지와 직접 `skill` 호출 결과에서 요청 모델별 본문 선택. 사용자의 인용문, 어시스턴트 응답, 파일 읽기 결과는 보존 |
 | `ulw-plan`·`ulw-research` 언급 → 스킬 포인터 | `src/prompts/` | 그 턴의 사용자 메시지에 포인터를 붙이고, 이후 모든 요청의 `session.hook("context")`에서 같은 메시지(ID 기준)에 다시 붙임. ultrawork 한 줄 알림도 같음 |
@@ -46,6 +47,30 @@ GPT-6.3 Astra(Fast 포함)와 Claude Opus 5.5는 `src/prompts/lightweight.ts`의
 별도 system이 없는 작업자는 대체 모델에서도 메인용 보고 양식 대신 경량 작업자 프리셋을 받습니다. `quick`의 구체적인 수행 단계 등 역할별 지침은 유지합니다. `lightweightPrompts: false`는 기존 기본 프리셋으로 되돌립니다. 별도 system을 쓰는 역할과 agy 경로를 포함한 `omo/*` 작업자에는 공통 범위 지침이 적용됩니다. 작업자는 맡은 범위의 근거와 미해결 사항을 반환하고, 독립 검토 요청과 통합 검증은 메인이 맡습니다. 이는 파일 잠금이 아닙니다. 에이전트별 도구 권한과 사용자의 설정은 별도로 적용됩니다.
 
 기존 프리셋 조립, 모델 매칭, 카테고리 분기는 `src/prompts/model-variants.generated.js`에 있습니다. GPT-6.2 계열(Astra·Sol)은 senpi v2026.11.23의 `gpt-6.2` 2판을 옮긴 `gpt-6-2`, 나머지 GPT-6 계열의 기존 프리셋은 `gpt-6-astra`입니다. 맞는 프리셋이 없는 모델은 OpenCode 기본 프롬프트를 씁니다. ultrawork 본문 선택은 경량 프롬프트와 독립적이며 GPT-6.2는 `skills/ultrawork-gpt-6-2`, GPT-6.3 Astra와 Opus 5.5 등은 `skills/ultrawork`를 씁니다.
+
+### Persistent 모드
+
+기본은 꺼짐입니다. 상위 세션에서 `/persistent`를 먼저 실행하고, 다음 메시지로 작업과 종료 조건을 알려 주세요. 예: “빌드가 끝날 때까지 3분 간격으로 확인하고, 실패하면 원인을 조사해 줘.”
+
+| 명령 | 동작 |
+|---|---|
+| `/persistent` | 현재 세션에서 켜기/끄기 |
+| `/persistent on` | 만료 시각 없이 켜기 |
+| `/persistent 30m` 또는 `/persistent 6h` | 명령 시점부터 지정한 분(`m`) 또는 시간(`h`) 동안만 켜기 |
+| `/persistent status` | 만료 시각(UTC), 다음 작업, 답변 대기 중인 질문, 작업별 완료 조건·상태·근거, 최근 진행 이력 조회 |
+| `/persistent off` | 대기와 이 모드의 질문을 취소하고 저장한 작업 상태를 지움. 실행 자체를 멈추려면 OpenCode의 중단 기능 사용 |
+
+모델은 중간 질문에 답한 뒤 기존 요청으로 돌아가고, 완료 전에 더 검증하거나 개선할 점이 있는지 점검합니다. 요청이 바뀌면 최신 지시를 우선합니다. 아래 도구는 사용자가 입력하는 명령이 아니라 모델이 작업 중에 사용합니다.
+
+- `persistent_time`: 현재 UTC 시각과 지정한 제한까지 남은 초를 조회합니다. 모델 요청에도 시각을 표시하며, 지난 알림에서 1분 이상 지났을 때 다음 요청에서 갱신합니다. 시간을 알리려고 별도로 모델을 호출하지 않습니다.
+- `persistent_sleep`: 완료 알림이 없는 외부 작업을 한 번에 1초~12시간 기다립니다. 대기 전에 다음 확인 내용을 기록하고, 깨어나면 지웁니다. 즉시 전달한 추가 지시(`steer`)나 질문 답변은 대기를 깨우지만 상태 조회는 깨우지 않습니다.
+- `persistent_message`: 턴을 끝내지 않고 중요한 중간 답변을 세션에 알림으로 보냅니다.
+- `persistent_question`: 세션에 질문 폼을 하나 열고 답변과 무관한 작업을 계속합니다. 답변이 도착하면 해당 세션에 전달하며, 이미 작업을 마쳤다면 답변으로 새 턴이 시작됩니다. 권한 승인에는 사용하지 않습니다. 서버의 `session.form` 지원이 필요하며(2.5.1 확인), 비대화형 `opencode run`은 답할 수 없는 폼을 취소하므로 대화형 세션에서 사용하세요.
+- `persistent_update`: 다음 작업과 최근 진행 요약 5개, 작업별 완료 조건과 상태를 저장합니다. 작업은 ID별로 갱신하며 목록에서 빠졌다고 삭제하지 않습니다. 최대 12개까지 유지하고 자리가 필요하면 이전 완료·취소 항목부터 제외합니다. 완료에는 검증 근거, 차단에는 사유가 필요합니다. 근거가 실제로 맞는지는 모델이 검증하며 플러그인은 빈 근거만 거부합니다.
+
+모델에 제시하는 작업 기한은 24시간이고, 12시간이 지난 뒤 다음 모델 요청 때 갱신합니다. 사용자가 지정한 만료 시각은 연장하지 않습니다. 만료되면 대기가 끝나고 다음 모델 요청부터 일반 모드로 돌아갑니다. 실행 중인 셸이나 모델 요청을 강제로 종료하는 시간·비용 제한은 아닙니다.
+
+세션별 설정과 작업 기록은 대화 압축·서버 재시작 이후 다음 요청에 복원합니다. 사용자 중단으로 멈춘 실행의 진행 중 항목은 보류로 바뀝니다. 대기 타이머와 질문 폼은 재시작 후 복원하지 않으며, 저장된 기록만으로 새 턴을 시작하지 않습니다. 기존 `ulw-execute`의 계획 이어가기와는 별개입니다. 플러그인 옵션 `"persistent": false`로 명령과 도구 등록을 모두 끌 수 있습니다.
 
 ### 스킬 사용 원칙
 
@@ -153,6 +178,7 @@ OpenCode 2의 플러그인 CLI로 GitHub에서 바로 설치합니다. clone이�
         "mcp": true,
         "commentChecker": true,
         "lspDiagnostics": true,
+        "persistent": true,
         "ulwExecuteContinuation": true,
         "memory": true,
         // 선택: 백그라운드 메모리 reflection·dream (memory가 켜져 있을 때만)
