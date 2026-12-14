@@ -11,12 +11,13 @@
  *
  * Creates:
  *   <name>/
- *     package.json          (Bun + Hono + Zod + oxlint + oxfmt)
+ *     package.json          (Bun 1.4.4+ + Hono + Zod + oxlint; bun fmt, bun check)
  *     tsconfig.json         (static ultra-strict config copied from oxc/)
  *     .oxlintrc.json         (strict rules and local copy plugin)
- *     .oxfmtrc.json          (format defaults)
+ *     bunfig.toml            (bun fmt defaults)
  *     lint/oxlint-plugin/    (plain-JS rules and MIT license)
  *     src/index.ts          (minimal Hono entrypoint)
+ *     src/index.test.ts     (bun test for the entrypoint, so `bun run check` has a test to run)
  *     .gitignore
  */
 
@@ -68,11 +69,13 @@ const pkg = {
     dev: "bun --hot src/index.ts",
     start: "bun src/index.ts",
     lint: "oxlint --type-aware --deny-warnings",
-    fmt: "oxfmt",
-    "fmt:check": "oxfmt --check",
-    typecheck: "tsc --noEmit",
+    // --no-script: otherwise `bun fmt` and `bun check` run the project's scripts of those names
+    // (here, the "check" script below) instead of Bun's formatter and type checker.
+    fmt: "bun fmt --no-script",
+    "fmt:check": "bun fmt --no-script --check",
+    typecheck: "bun check --no-script",
     check: "bun run lint && bun run fmt:check && bun run typecheck && bun test",
-    "check:fix": "oxlint --type-aware --fix && oxfmt",
+    "check:fix": "oxlint --type-aware --fix && bun fmt --no-script",
     test: "bun test",
   },
   dependencies: {
@@ -81,7 +84,6 @@ const pkg = {
   },
   devDependencies: {
     "@types/bun": "latest",
-    oxfmt: "0.74.0",
     oxlint: "1.89.0",
     "oxlint-tsgolint": "7.0.2005",
     typescript: "7.0.2",
@@ -102,6 +104,19 @@ app.get("/", (c) => c.json({ status: "ok" }));
 export default app;
 `;
 writeFileSync(join(root, "src/index.ts"), indexTs);
+
+// ── src/index.test.ts ──
+const indexTestTs = `import { expect, test } from "bun:test";
+import app from "./index";
+
+test("GET / reports ok", async () => {
+  const response = await app.request("/");
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ status: "ok" });
+});
+`;
+writeFileSync(join(root, "src/index.test.ts"), indexTestTs);
 
 // ── .gitignore ──
 const gitignore = `node_modules/

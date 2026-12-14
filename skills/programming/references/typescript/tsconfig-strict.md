@@ -72,9 +72,9 @@ For Bun projects, add to `compilerOptions`:
 
 ---
 
-## oxlint + oxfmt
+## oxlint + bun fmt + bun check
 
-Use [oxc-lint.md](oxc-lint.md) for the complete `.oxlintrc.json`, `.oxfmtrc.json`, and local JS plugin. It maps the strictness intent to verified oxlint rules, adds the two t3code copy rules, and documents type-aware support. Retain ESLint, Prettier, or Biome only in repositories already using them.
+Use [oxc-lint.md](oxc-lint.md) for the complete `.oxlintrc.json`, `bunfig.toml` formatter section, and local JS plugin. It maps the strictness intent to verified oxlint rules, adds the two t3code copy rules, documents type-aware support, and says when to fall back to `tsc --noEmit` and oxfmt. Retain ESLint, Prettier, Biome, or oxfmt only in repositories already using them.
 
 ---
 
@@ -82,8 +82,8 @@ Use [oxc-lint.md](oxc-lint.md) for the complete `.oxlintrc.json`, `.oxfmtrc.json
 
 ```bash
 bunx oxlint --type-aware --deny-warnings
-bunx oxfmt --check
-bunx tsc --noEmit
+bun fmt --no-script --check
+bun check --no-script
 bun test
 ```
 
@@ -92,5 +92,6 @@ bun test
 ## Sources
 
 - TypeScript: [tsconfig reference](https://www.typescriptlang.org/tsconfig)
-- OXC: [oxlint configuration](https://oxc.rs/docs/guide/usage/linter/config.html) and [oxfmt configuration](https://oxc.rs/docs/guide/usage/formatter/config.html)
+- OXC: [oxlint configuration](https://oxc.rs/docs/guide/usage/linter/config.html)
+- Bun: [bun fmt](https://bun.com/docs/format) and [bun check](https://bun.com/docs/runtime/check)
 - Total TypeScript: [tsconfig cheat sheet](https://www.totaltypescript.com/tsconfig-cheat-sheet)

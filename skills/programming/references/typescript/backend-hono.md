@@ -524,7 +524,7 @@ export default {
   "scripts": {
     "dev": "bun run --hot src/index.ts",
     "start": "bun run src/index.ts",
-    "build": "tsc --noEmit"
+    "typecheck": "bun check --no-script"
   }
 }
 ```
@@ -562,7 +562,7 @@ return {
 **For Zod v3 users**, install the compatibility layer:
 
 ```bash
-npm install zod-openapi@4
+bun add zod-openapi@4
 ```
 
 Then use `zod-openapi`'s `.openapi()` for metadata and `.meta({ ref: 'Name' })` for component references. `hono-openapi`'s `resolver()` will still work, but the underlying schema conversion relies on `zod-openapi@4`.

@@ -18,7 +18,7 @@ Keep the project's runtime, package manager, checker, formatter, and test runner
 | Object shapes, `readonly`, boundary schemas | [Data modeling](data-modeling.md) |
 | Result types, exception translation, cancellation | [Error handling](error-handling.md) |
 | Compiler settings, including indexed access and optional properties | [Strict tsconfig](tsconfig-strict.md) |
-| OXC configuration, local copy rules, and suppression rationale when using OXC | [Lint and formatting](oxc-lint.md) |
+| oxlint, `bun fmt`, and `bun check` setup, local copy rules, and suppression rationale | [Lint, formatting, and type check](oxc-lint.md) |
 | Choosing a layout and tools for a new workspace | [Bootstrap options](bootstrap.md) |
 | Hono handlers, schemas, and OpenAPI | [Backend stack](backend-hono.md) |
 

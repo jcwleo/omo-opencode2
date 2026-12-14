@@ -92,15 +92,15 @@ bun install
 bun run dev
 ```
 
-## Lint + format: oxlint + oxfmt
+## Lint, format, type check: oxlint + bun fmt + bun check
 
-**Strongly prefer oxlint + oxfmt for new TS/JS projects**, including the local `no-em-dash-copy` and `require-suppression-reason` plugin. Keep ESLint, Prettier, or Biome only when the repository already uses them.
+**Strongly prefer oxlint, `bun fmt`, and `bun check` for new TS/JS projects** on Bun 1.4.4 or later, including the local `no-em-dash-copy` and `require-suppression-reason` plugin. Keep ESLint, Prettier, Biome, oxfmt, or `tsc` scripts when the repository already uses them.
 
 ```bash
-bun add --dev oxlint@1.89.0 oxfmt@0.74.0 oxlint-tsgolint@7.0.2005
+bun add --dev oxlint@1.89.0 oxlint-tsgolint@7.0.2005
 ```
 
-Copy `.oxlintrc.json`, `.oxfmtrc.json`, and the plain-JS plugin with its license from [oxc-lint.md](oxc-lint.md), or run the scaffold. The reference explains product-source scoping and verified strict rules. Use `oxlint --type-aware --deny-warnings` where the companion/runtime/project supports it, plus `oxfmt --check` and `tsc --noEmit`. On unsupported targets use syntax lint and keep the compiler gate; do not claim type-aware checks ran.
+Copy `.oxlintrc.json`, `bunfig.toml`, and the plain-JS plugin with its license from [oxc-lint.md](oxc-lint.md), or run the scaffold. The reference explains product-source scoping, verified strict rules, and when to fall back to `tsc --noEmit` and oxfmt. Use `oxlint --type-aware --deny-warnings` where the companion/runtime/project supports it, plus `bun fmt --no-script --check` and `bun check --no-script`. On unsupported targets use syntax lint and keep the compiler gate; do not claim type-aware checks ran.
 
 ## Test runner — bun test or vitest
 
@@ -143,7 +143,7 @@ NEVER Jest for a new project. Jest's CommonJS-first design fights every modern N
 
 `verbatimModuleSyntax: true` enforces explicit `import type { ... }` for type-only imports — pairs with the no-excuse rule on type-only imports.
 
-`noEmit: true` because `bun run` and `bun build` handle compilation. The `tsc` command becomes a typechecker only.
+`noEmit: true` because `bun run` and `bun build` handle compilation. Type checking is `bun check`, which reads this `tsconfig.json` and emits nothing.
 
 ## Quick-start: Bun + Hono backend
 
@@ -151,7 +151,7 @@ NEVER Jest for a new project. Jest's CommonJS-first design fights every modern N
 mkdir my-api && cd my-api
 bun init -y
 bun add hono hono-openapi @scalar/hono-api-reference @hono/swagger-ui zod@^4.4.1
-bun add --dev oxlint@1.89.0 oxfmt@0.74.0 oxlint-tsgolint@7.0.2005 typescript@7.0.2
+bun add --dev oxlint@1.89.0 oxlint-tsgolint@7.0.2005 typescript@7.0.2
 # Copy the configs and plugin from oxc-lint.md, including the plugin LICENSE.
 ```
 
@@ -163,14 +163,16 @@ bun add --dev oxlint@1.89.0 oxfmt@0.74.0 oxlint-tsgolint@7.0.2005 typescript@7.0
     "dev": "bun run --hot src/index.ts",
     "start": "bun run src/index.ts",
     "build": "bun build src/index.ts --target bun --outdir dist",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "bun check --no-script",
     "lint": "oxlint --type-aware --deny-warnings",
-    "fmt": "oxfmt",
-    "fmt:check": "oxfmt --check",
+    "fmt": "bun fmt --no-script",
+    "fmt:check": "bun fmt --no-script --check",
     "test": "bun test"
   }
 }
 ```
+
+`--no-script` keeps `bun check` and `bun fmt` on Bun's type checker and formatter even when the project has a `check` or `fmt` script.
 
 Wire the `app.ts` from [backend-hono.md](backend-hono.md). You have a documented, validated, OpenAPI-spec-emitting service in ~15 minutes.
 

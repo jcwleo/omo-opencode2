@@ -1,19 +1,21 @@
 # Default TypeScript / JavaScript lint and format setup
 
-**Use oxlint + oxfmt with `no-em-dash-copy` and `require-suppression-reason` by default.** Strongly prefer this OXC toolchain for new projects. Retain ESLint, Prettier, or Biome only when the repository already uses them; do not migrate an existing toolchain as incidental cleanup.
+**Use oxlint with `no-em-dash-copy` and `require-suppression-reason`, Bun's built-in `bun fmt`, and `bun check` by default.** Strongly prefer this toolchain for new projects. Retain ESLint, Prettier, Biome, oxfmt, or a `tsc` script only when the repository already uses them; do not migrate an existing toolchain as incidental cleanup.
 
 ## Install and run
 
 ```bash
-bun add --dev oxlint@1.89.0 oxfmt@0.74.0 oxlint-tsgolint@7.0.2005
+bun add --dev oxlint@1.89.0 oxlint-tsgolint@7.0.2005
 bunx oxlint --type-aware --deny-warnings
-bunx oxfmt --check
-bunx tsc --noEmit
+bun fmt --no-script --check
+bun check --no-script
 ```
 
-The scaffold at `../../scripts/typescript/new-project.ts` copies the configs and plugin below. For manual setup, copy `.oxlintrc.json`, `.oxfmtrc.json`, and `lint/oxlint-plugin/` (including `LICENSE`) from `../../scripts/typescript/oxc/` into the project root. Merge the `tsconfig.json` flags into an existing project's config; copy that file only for a new project. The plugin is plain ESM JavaScript; use `"type": "module"` in `package.json`.
+`bun fmt` needs Bun 1.4.4 or later; `bun check` arrived in 1.4.3 and takes `--no-script` from 1.4.4. Without `--no-script`, either command runs the project's `package.json` script of the same name when one exists, so a `check` script that chains lint, format, and tests runs in place of the type checker. Their output follows the installed Bun version, so pin Bun in CI. `bun check` reports `tsc`'s errors as of TypeScript 7.1. Keep `typescript` installed: editors and the `check-no-excuse-rules.ts` audit use it. Where Bun is older than 1.4.4, the project pins TypeScript 6 or earlier, or the project does not run on Bun, use `tsc --noEmit` from the installed package and `oxfmt` with the same options. Bun's linter, `bun lint`, is not in a release as of Bun 1.4.5; keep oxlint.
 
-`--type-aware` requires the installed `oxlint-tsgolint` companion and a supported runtime/platform and TS project. Use it wherever supported. For syntax-only JS or an unsupported target, use `oxlint --deny-warnings`; retain the compiler gate for TS/checked JS and report that type-aware rules did not run. Type-aware lint does not replace `tsc --noEmit`. JS plugins are experimental, so keep these tested versions pinned and re-verify upgrades.
+The scaffold at `../../scripts/typescript/new-project.ts` copies the configs and plugin below. For manual setup, copy `.oxlintrc.json`, `bunfig.toml`, and `lint/oxlint-plugin/` (including `LICENSE`) from `../../scripts/typescript/oxc/` into the project root. Merge the `tsconfig.json` flags into an existing project's config; copy that file only for a new project. The plugin is plain ESM JavaScript; use `"type": "module"` in `package.json`.
+
+`--type-aware` requires the installed `oxlint-tsgolint` companion and a supported runtime/platform and TS project. Use it wherever supported. For syntax-only JS or an unsupported target, use `oxlint --deny-warnings`; retain the compiler gate for TS/checked JS and report that type-aware rules did not run. Type-aware lint does not replace the type check. JS plugins are experimental, so keep these tested versions pinned and re-verify upgrades.
 
 ## Complete .oxlintrc.json
 
@@ -70,21 +72,19 @@ The scaffold at `../../scripts/typescript/new-project.ts` copies the configs and
 
 The final override is for Hono's required entrypoint export and the plugin API's default exports. Remove the `src/index.ts` exception in projects without that framework requirement. Adjust product globs to the repository's real source roots. Tests, fixtures, generated code, and vendored code are exempt from the copy rule, not from type strictness.
 
-## Complete .oxfmtrc.json
+## Complete bunfig.toml formatter section
 
-```json
-{
-  "$schema": "./node_modules/oxfmt/configuration_schema.json",
-  "printWidth": 100,
-  "tabWidth": 2,
-  "useTabs": false,
-  "semi": true,
-  "singleQuote": false,
-  "ignorePatterns": ["node_modules/**", "dist/**", "build/**", "coverage/**", "vendor/**"]
-}
+```toml
+[fmt]
+printWidth = 100
+tabWidth = 2
+useTabs = false
+semi = true
+singleQuote = false
+ignorePatterns = ["node_modules/**", "dist/**", "build/**", "coverage/**", "vendor/**"]
 ```
 
-Use `oxfmt` to write formatting and `oxfmt --check` in CI. Keep lint/type suppression directives on their own lines; put a reason on the directive or a separate comment above, never join the directive to the code it covers.
+Use `bun fmt --no-script` to write formatting and `bun fmt --no-script --check` in CI. With this section and no Prettier or oxfmt config, `bun fmt` prints what Prettier prints. A repository that already has `.prettierrc` or `.oxfmtrc.json` keeps it: `bun fmt` reads that file and prints what that tool prints. Keep lint/type suppression directives on their own lines; put a reason on the directive or a separate comment above, never join the directive to the code it covers.
 
 ## Local JavaScript plugin
 
@@ -127,4 +127,4 @@ Source: **pingdotgg/t3code oxlint plugin at d7f3b72**; `no-em-dash-copy` from **
 
 The upstream [license at d7f3b72](https://github.com/pingdotgg/t3code/blob/d7f3b72/LICENSE) is **MIT**, copyright (c) 2026 T3 Tools Inc. The full notice is shipped in the plugin's `LICENSE` and copied by the scaffold.
 
-References: [JS plugins](https://oxc.rs/docs/guide/usage/linter/js-plugins.html), [type-aware lint](https://oxc.rs/docs/guide/usage/linter/type-aware.html), [oxlint config](https://oxc.rs/docs/guide/usage/linter/config.html), [oxfmt config](https://oxc.rs/docs/guide/usage/formatter/config.html).
+References: [JS plugins](https://oxc.rs/docs/guide/usage/linter/js-plugins.html), [type-aware lint](https://oxc.rs/docs/guide/usage/linter/type-aware.html), [oxlint config](https://oxc.rs/docs/guide/usage/linter/config.html), [bun fmt](https://bun.com/docs/format), [bun check](https://bun.com/docs/runtime/check).
