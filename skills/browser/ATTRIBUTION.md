@@ -25,8 +25,8 @@ The attached engine reaches the user's browser through **BrowserSkill** by Tence
 - Upstream: https://github.com/Tencent/BrowserSkill
 - License: MIT
 - What ships here: nothing of upstream's. omowright speaks the daemon's IPC protocol with
-  an existing user-configured `bsk` daemon and extension. This package never bundles a browser
-  binary or an extension payload.
+  a `bsk` daemon and extension. Local setup can install the CLI and register the extension
+  with approval. This package never bundles a browser binary or an extension payload.
 
 ## Owned-engine references
 

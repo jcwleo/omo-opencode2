@@ -11,7 +11,7 @@ import { join } from "node:path"
 const profile = await mkdtemp(join(tmpdir(), "omowright-"))
 try {
   const browser = await omowright.connectPipe({
-    browserPath, // path to the already installed browser
+    // Omit browserPath for automatic discovery, or supply a known installed executable.
     browserArgs: ["--headless", "--no-first-run", `--user-data-dir=${profile}`],
     storageRoot: profile,
   })

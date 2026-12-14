@@ -25,7 +25,6 @@ const media = (page, sid, scheme, motion) => page.cdp.send("Emulation.setEmulate
 let browser
 try {
   browser = await omowright.connectPipe({
-    browserPath: chromeBinary,
     browserArgs: ["--headless", "--no-first-run", `--user-data-dir=${profile}`],
     storageRoot: profile,
   })
@@ -53,14 +52,15 @@ try {
 }
 ```
 
-Chrome must already be installed; report an absent executable rather than downloading a managed
-browser. If access is blocked, report the gap and ask for an authorized test surface.
+The skill loader discovers installed Chromium-family browsers. Supply `browserPath` for a specific
+installed executable. Do not download a managed browser or set up BrowserSkill for isolated QA.
 
 ## Attached engine (authenticated pages)
 
 When the capture needs the user's login, follow the [omo-browser skill](../../browser/SKILL.md).
 Get permission for the specific site, account, tab and actions before checking connections.
-Use the selected existing connection and a task-owned tab, never a copy of their profile:
+Follow [local setup](../../browser/references/install.md) if needed. Use the authorized
+connection and a task-owned tab, never a copy of their profile:
 
 ```js
 const session = await omowright.connectBrowserSkill({ name: "visual-qa capture", focused: false, browser: approvedInstanceId })
@@ -80,8 +80,7 @@ try {
 ```
 
 Record the actual theme; do not change the user's OS or browser settings for a capture.
-Never clear cookies, cache or site data. Stop at login, OTP, CAPTCHA or refusal. If no
-extension is connected, explain the [missing prerequisite](../../browser/references/install.md).
+Never clear cookies, cache or site data. Stop at login, OTP, CAPTCHA or refusal.
 Do not substitute an anonymous capture for an authenticated criterion.
 
 ## Capture at a fixed viewport

@@ -18,7 +18,7 @@ description: "Finds authorized public alternatives when a web source is unavaila
    not a verified dated snapshot; a proxy is not the origin.
 4. For authorized interactive work on an accessible page, use the `omo-browser` skill. Use
    an isolated profile unless the task needs the user's state. In that case get explicit
-   permission and use only their existing attached browser for the approved scope.
+   permission and follow `omo-browser` setup for the approved scope.
 
 Stop at access denial, rate limits, login, OTP or CAPTCHA. Report the barrier instead
 of probing private APIs, changing network or browser identity, or transferring session

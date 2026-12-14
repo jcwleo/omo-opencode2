@@ -5,8 +5,8 @@ daemon's tool surface; options are the daemon's parameter names in camelCase.
 
 ## Sessions
 
-Get explicit permission for the task, account, tab and actions first. Use an already running
-daemon and already connected browser; the skill loader does not auto-start the daemon.
+Use the connection authorized for this task, account, tab and actions. Follow [local setup](install.md)
+if needed. Local daemon auto-start respects `BSK_AUTO_START=0`; pass `autoStart: false` for remote use.
 
 ```js
 const session = await omowright.connectBrowserSkill({ name: "<task>", focused: false, browser: "<instance id>", width: 1200, height: 800 })
@@ -15,10 +15,10 @@ session.browserInstanceId    // which connected browser owns the Agent Window
 await session.stop()         // ALWAYS, on success and failure
 ```
 
-If more than one browser is connected, ask the user which approved instance to select.
+Ask which instance to use only if the authorized choice is unclear.
 `focused: false` keeps the Agent Window from stealing focus; drop it only when the user is watching
 on purpose. Throws `BskRpcError` `no_browser_connected` when no extension is attached — that is a
-stop, not a cue to launch something else.
+setup issue, not a cue to switch profiles.
 
 ## Targets
 
@@ -100,7 +100,7 @@ Every refusal is a `BskRpcError` with the daemon's own `code`:
 
 | `code` | Meaning | Do |
 |---|---|---|
-| `no_browser_connected` / `no_daemon` | no usable existing connection | stop and report what is missing |
+| `no_browser_connected` / `no_daemon` | no usable connection | diagnose [local setup](install.md); do not reconfigure remote connections |
 | `not_found` | stale ref or unknown session | read again if still in the authorized session; otherwise stop |
 | `invalid_params` | wrong option shape | fix the call, do not retry as-is |
 | `permission_denied` | `evaluate` on a tab outside the Agent Window, or a denied borrow | stop; the user said no |

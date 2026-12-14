@@ -1,6 +1,6 @@
 ---
 name: omo-browser
-description: "Interactive browser work: JS-rendered pages, screenshots, web QA, forms and clicks. Uses an isolated omowright browser by default, or an already connected BrowserSkill session after explicit permission when the task needs the user's browser state. Not for plain search or an unblocked static fetch."
+description: "Interactive browser work: JS-rendered pages, screenshots, web QA, console and network debugging, forms and clicks. Automatically finds an installed browser for isolated work or connects to an authorized signed-in browser. Not for plain search or an unblocked static fetch."
 ---
 
 # Browser
@@ -12,19 +12,19 @@ const { loadOmowright } = await import("<skill-root>/scripts/omowright.mjs")
 const { omowright } = await loadOmowright()
 ```
 
-- **No user state needed:** use a fresh, task-owned profile with an already installed browser.
-  See [owned engine](references/owned-engine/README.md).
-- **User state needed:** get explicit permission for the specific account, site, tab and
-  actions before connecting or listing tabs. Use only an existing BrowserSkill connection and
-  the authorized tab. See [attached session](references/commands.md).
-- **Missing setup or declined access:** stop and explain the blocker. Do not start a daemon,
-  install software or extensions, pair a browser, or switch profiles as a workaround. See
-  [setup requirements](references/install.md).
+- **Public pages, QA and debugging:** use [a fresh profile](references/owned-engine/README.md).
+  `connectPipe` automatically finds an installed browser. Even [console and network diagnostics](references/owned-engine/network.md)
+  need no extension. Do not request BrowserSkill setup for these tasks.
+- **User state needed:** honor explicit permission in the request for the site, account,
+  actions and any existing tab. Ask only for missing scope before checking connections.
+  Run `node "<skill-root>/scripts/browser-doctor.mjs" --check-attached --json` locally.
+  It can start the installed daemon. If not ready, follow [automatic setup](references/install.md).
+  Handle setup yourself; get one approval for missing software, not one per step.
 
 ## Attached session
 
-Use a short, named, unfocused session. If more than one browser is connected, ask the user
-which connection to use. Borrow an existing tab only after permission, honor the browser's
+Use a short, named, unfocused [session](references/commands.md) on the authorized instance.
+Ask only if the choice is ambiguous. Borrow an existing tab only after permission, honor the browser's
 confirmation, and return it in `finally`. Freshly read the page before acting; refs are
 reissued after reads and go stale after navigation or DOM changes. Always stop the agent
 session, without closing or navigating away from an unrelated user's tab.
@@ -36,7 +36,7 @@ session, without closing or navigating away from an unrelated user's tab.
   a fresh read verifies that the blocker is gone. A refusal, cancellation, or timeout ends
   that path; do not retry elsewhere or automate the challenge.
 - Never inspect, export, inject, log, or transfer credentials, cookies or session state.
-  Never launch against, clone, clear, or modify a user's browser profile or settings.
+  Never launch against, clone or clear a user's profile. Only change the approved extension registration.
 - Keep screenshots and other artifacts scoped to the task; do not capture private or
   unrelated content. Close owned browsers and remove only profiles created for the task.
 - For a public archive or a platform's public reader, see `ultimate-browsing`. An archive

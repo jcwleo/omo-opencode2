@@ -17,6 +17,10 @@ export function resolveOmowrightEntry(env = process.env) {
   return candidates.find((candidate) => existsSync(candidate))
 }
 
+export function installedBrowser(omowright) {
+  return omowright.detectBrowsers().find(({ binary }) => binary && existsSync(binary))?.binary
+}
+
 function kernelHost() {
   const { tool, tool_schema: toolSchema } = globalThis
   if (typeof toolSchema !== "function" || tool === undefined || tool === null) return undefined
@@ -44,7 +48,14 @@ export async function loadOmowright(env = process.env, host = kernelHost()) {
     entry,
     omowright: {
       ...omowright,
-      connectBrowserSkill: (options) => omowright.connectBrowserSkill({ ...options, autoStart: false }),
+      async connectPipe({ browserPath, ...options } = {}) {
+        if (!browserPath && !options.browserArgs?.some((arg) => /^--user-data-dir=.+/.test(arg))) {
+          throw new Error("Automatic browser discovery requires a task-owned --user-data-dir.")
+        }
+        browserPath ??= installedBrowser(omowright)
+        if (!browserPath) throw new Error("No installed Chromium-family browser found. Supply an existing browserPath.")
+        return omowright.connectPipe({ ...options, browserPath })
+      },
     },
   }
 }

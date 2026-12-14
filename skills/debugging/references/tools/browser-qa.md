@@ -1,6 +1,6 @@
 # Browser QA
 
-Use a rendered browser for a browser-visible failure. With the available OpenCode browser tooling (see the `omo-browser` skill), launch an isolated, task-owned session with synthetic data and a dedicated scratch path. Do not attach to, clone, or reuse a person's profile, open tab, cookies, or login. If the bug requires that state, report the limitation or ask for a test fixture. Do not install or download a managed browser automatically.
+Use a rendered browser for a browser-visible failure. Use `omo-browser` to launch an isolated, task-owned session with synthetic data and a dedicated scratch path. If the bug requires user state, follow that skill's authorized attached workflow or use a test fixture. Never copy a profile or cookies. Do not install or download a managed browser automatically.
 
 - Exercise the exact interaction and assert its visible result: a role, name, state, route, or value. A screenshot alone does not establish that the right action succeeded.
 - Re-read element references after navigation or a DOM change. Wait for the relevant state instead of sleeping. If a response matters, subscribe before triggering the action and check only non-sensitive metadata such as status.

@@ -1,10 +1,15 @@
 #!/usr/bin/env node
 
-const message = "Automatic BrowserSkill setup is disabled. Ask the user to configure BrowserSkill themselves before using an attached browser."
+import { loadOmowright } from "./omowright.mjs"
+import { attachedSetup } from "./browser-setup.mjs"
 
-if (process.argv.includes("--json")) {
-  console.log(JSON.stringify({ ready: false, installerRan: false, humanStep: message }))
+const browser = process.argv.find((arg) => arg.startsWith("--browser="))?.slice("--browser=".length)
+let report
+if (!process.argv.includes("--approved") || !browser) {
+  report = { state: "approval-required", ready: false, installerRan: false }
 } else {
-  console.error(message)
+  const { omowright } = await loadOmowright()
+  report = await attachedSetup(omowright, { browser, approved: true })
 }
-process.exitCode = 2
+console.log(process.argv.includes("--json") ? JSON.stringify(report) : report.humanStep ?? report.state)
+if (!report.ready) process.exitCode = 2
