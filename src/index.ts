@@ -15,6 +15,8 @@ import { registerWebResearch } from "./prompts/web-research.ts"
 import { INTERNAL_SKILL_IDS } from "./skills/ids.ts"
 import { loadSkills, registerSkills, SKILLS_ROOT } from "./skills/index.ts"
 
+const MODEL_LIMIT = { context: 600_000, input: 472_000, output: 128_000 }
+
 export default Plugin.define({
   id: "omo-opencode2",
   async setup(ctx) {
@@ -23,12 +25,25 @@ export default Plugin.define({
     if (enabled("gpt62AstraLimits")) limitedModelIds.push("gpt-6.2-astra", "gpt-6.2-astra-fast", "gpt-6.2-astra-ultrafast")
     if (enabled("gpt63AstraLimits")) limitedModelIds.push("gpt-6.3-astra", "gpt-6.3-astra-fast")
     if (enabled("gpt62SolLimits")) limitedModelIds.push("gpt-6.2-sol", "gpt-6.2-sol-fast", "gpt-6.2-sol-ultrafast")
-    if (limitedModelIds.length > 0) {
+    const claudeLimits = enabled("claudeLimits")
+    if (limitedModelIds.length > 0 || claudeLimits) {
       await ctx.model.transform((editor) => {
         for (const id of limitedModelIds) {
           if (!editor.get("openai", id)) continue
           editor.update("openai", id, (model) => {
-            model.limit = { context: 600_000, input: 472_000, output: 128_000 }
+            model.limit = { ...MODEL_LIMIT }
+          })
+        }
+        if (!claudeLimits) return
+        // The built-in Claude cap may already show 432k. Check the original provider limits instead.
+        const catalog = editor.provider.get("anthropic")?.models
+        for (const { id } of editor.list("anthropic")) {
+          const source = catalog?.get(id)
+          if (!source?.family?.startsWith("claude")) continue
+          const { context, input, output } = source.limit
+          if (context < MODEL_LIMIT.context || (input ?? context) < MODEL_LIMIT.input || output < MODEL_LIMIT.output) continue
+          editor.update("anthropic", id, (model) => {
+            model.limit = { ...MODEL_LIMIT }
           })
         }
       })

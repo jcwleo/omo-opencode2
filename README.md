@@ -139,10 +139,11 @@ OpenCode 2의 플러그인 CLI로 GitHub에서 바로 설치합니다. clone이�
       "options": {
         // 선택: 폴백 체인 대신 쓸 모델을 에이전트별로 지정 (`agy/<agy models id>`는 그 에이전트를 Antigravity로 실행)
         "models": { "omo/quick": "anthropic/claude-haiku-5-5", "omo/standard": "openai/gpt-6.3-astra#medium", "omo/artistry": "agy/gemini-4-neon-high" },
-        // 기본 true: OpenAI Astra와 Sol에 모델별로 전체 컨텍스트 600,000토큰 적용
+        // 기본 true: OpenAI Astra·Sol과 장문 지원 Anthropic Claude에 전체 컨텍스트 600,000토큰 적용
         "gpt62AstraLimits": true,
         "gpt63AstraLimits": true,
         "gpt62SolLimits": true,
+        "claudeLimits": true,
         // 선택: false면 모델별 메인 프롬프트 교체를 끄고 OpenCode 기본 프롬프트를 씀
         "mainPrompt": true,
         // Astra 6.3·Opus 5.5 및 quick: false면 기존 기본 프리셋 사용
@@ -217,7 +218,12 @@ omo native(5.1.99)가 Gemini(`gemini-4-argon` low)를 첫 후보로 두는 `visu
 - agy가 꺼져 있거나 OpenCode 서비스의 PATH에 없으면 agy 툴과 이 라우팅이 모두 꺼지고, 그 에이전트는 기본 폴백 체인(agy 단 다음부터)을 씁니다. 이때 `models`에 직접 적은 `agy/` 지정이 있으면 그 에이전트 이름과 이유(PATH에 없음, `"agy": false`)를 서버 로그에 경고로 남깁니다. 체인 맨 앞의 기본 agy 단만 있으면 경고하지 않습니다. 새 호출을 agy가 시작하지 못하면(로그아웃, 모르는 모델 id) 만든 자식 세션을 지우고 그 호출을 기존 OpenCode 서브에이전트로 실행합니다(서버 로그에 경고). Antigravity 대화를 이어가는 호출은 대신 실행할 곳이 없어 오류를 돌려줍니다.
 - 그 에이전트는 Antigravity 안에서 Antigravity의 툴로 일하므로 OpenCode 스킬·MCP·LSP 진단·주석 검사·omo 메모리를 쓰지 못하고 하위 서브에이전트도 띄우지 못합니다. explore·librarian을 쓸 수 있는 `standard`·`deep`보다 visual-engineering처럼 혼자 끝내는 레인에 맞습니다.
 
-`gpt62AstraLimits`는 GPT-6.2 Astra(일반·Fast·Ultrafast), `gpt63AstraLimits`는 GPT-6.3 Astra(일반·Fast), `gpt62SolLimits`는 GPT-6.2 Sol(일반·Fast·Ultrafast)에 적용됩니다. 세 옵션은 `openai`에 등록된 해당 모델의 `limit`을 전체(`context`) 600,000, 입력(`input`) 472,000, 출력(`output`) 128,000토큰으로 설정합니다. 다른 모델과 provider는 변경하지 않습니다. OpenCode의 기존 한도를 쓰려면 해당 모델의 옵션을 `false`로 설정하세요. `opencode.json`에 모델별 `limit`을 명시하면 그 값이 플러그인 설정보다 우선합니다.
+모델 한도 옵션은 전체(`context`) 600,000, 입력(`input`) 472,000, 출력(`output`) 128,000토큰을 적용합니다.
+
+- `openai`: `gpt62AstraLimits`는 GPT-6.2 Astra(일반·Fast·Ultrafast), `gpt63AstraLimits`는 GPT-6.3 Astra(일반·Fast), `gpt62SolLimits`는 GPT-6.2 Sol(일반·Fast·Ultrafast)에 적용됩니다.
+- `anthropic`: `claudeLimits`는 OpenCode의 기본 제한을 적용하기 전 모델 카탈로그에서 위 한도를 지원하는 Claude에만 적용됩니다. Haiku 4.5처럼 원래 200K인 모델은 그대로 둡니다.
+
+다른 provider는 변경하지 않습니다. OpenCode의 기존 한도를 쓰려면 해당 옵션을 `false`로 설정하세요. `opencode.json`에 명시한 모델별 `limit`이 플러그인 설정보다 우선합니다.
 
 ## 개발
 

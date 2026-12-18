@@ -7,6 +7,41 @@ const sol62 = ["gpt-6.2-sol", "gpt-6.2-sol-fast", "gpt-6.2-sol-ultrafast"] as co
 const controlLimit = { context: 120_000, input: 100_000, output: 20_000 }
 const targetLimit = { context: 600_000, input: 472_000, output: 128_000 }
 
+test.each([true, false])("Anthropic long-context Claude limits: claudeLimits=%s independently of GPT", async (enabled) => {
+  const box = await Sandbox.create({
+    pluginOptions: {
+      mcp: false, memory: false, gpt62AstraLimits: false, gpt63AstraLimits: false, gpt62SolLimits: false,
+      ...(enabled ? {} : { claudeLimits: false }),
+    },
+    env: { ANTHROPIC_API_KEY: "unused", STUB_API_KEY: "unused" },
+    providers: {
+      anthropic: { models: { "claude-opus-5": { limit: controlLimit } } },
+      stub: {
+        env: ["STUB_API_KEY"],
+        package: "@opencode/ai/providers/openai-compatible",
+        settings: { baseURL: "http://127.0.0.1:1/v1" },
+        models: { "claude-opus-5-5": { limit: controlLimit } },
+      },
+    },
+  })
+  try {
+    await box.start(["anthropic/claude-opus-5-5", "stub/claude-opus-5-5"])
+    const { data } = await box.api<{ data: { providerID: string; id: string; limit: { context: number; input?: number; output: number } }[] }>("model.list")
+    const limits = new Map(data.map((model) => [`${model.providerID}/${model.id}`, model.limit]))
+    for (const id of ["claude-opus-5-5", "claude-opus-5-5-fast", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2", "claude-opus-4-8"]) {
+      const limit = limits.get(`anthropic/${id}`)
+      expect(limit).toBeDefined()
+      if (enabled) expect(limit).toEqual(targetLimit)
+      else expect(limit).not.toEqual(targetLimit)
+    }
+    expect(limits.get("anthropic/claude-haiku-4-5")).toMatchObject({ context: 200_000, output: 64_000 })
+    expect(limits.get("anthropic/claude-opus-5")).toEqual(controlLimit)
+    expect(limits.get("stub/claude-opus-5-5")).toEqual(controlLimit)
+  } finally {
+    await box.dispose()
+  }
+}, 120_000)
+
 test.each([
   [true, true, true],
   [false, true, true],
