@@ -5,7 +5,6 @@ import { readAgyRoutes, readConfiguredAgyRoutes, registerAgentRouting } from "./
 import { registerSkillCommands } from "./commands/index.ts"
 import { registerCommentChecker } from "./hooks/comment-checker.ts"
 import { registerLspDiagnostics } from "./hooks/lsp-diagnostics.ts"
-import { registerPersistent } from "./hooks/persistent.ts"
 import { registerUlwExecuteContinuation } from "./hooks/ulw-execute-continuation.ts"
 import { registerBuiltinMcps } from "./mcp/index.ts"
 import { registerMemory } from "./memory/index.ts"
@@ -42,10 +41,6 @@ export default Plugin.define({
     const commands = await registerSkillCommands(ctx, publicSkills)
     const agents = await loadAgentDefinitions()
     const stops = [await registerAgentRouting(ctx, agents, { removeBuiltinSubagents: enabled("removeBuiltinSubagents"), sisyphus: enabled("sisyphus") })]
-    if (enabled("persistent") && !(await ctx.command.list()).data.some((command) => command.name === "persistent")) {
-      stops.push(await registerPersistent(ctx))
-      commands.push("persistent")
-    }
     if (enabled("mainPrompt")) await registerMainPrompt(ctx, { editDiagnostics: enabled("lspDiagnostics") })
     await registerWebResearch(ctx)
     const mcps = enabled("mcp") ? await registerBuiltinMcps(ctx) : []
@@ -68,8 +63,8 @@ export default Plugin.define({
     console.log(
       `[omo-opencode2] loaded in OpenCode ${ctx.app.version}: ${agents.length} agents, ${publicSkills.length} skills, ${commands.length} commands, mcp [${mcps.join(", ")}], hooks [${hooks.join(", ")}], agy ${agyBinary === null ? "off" : `on [${[...agyRoutes].map(([agent, model]) => `${agent}=${model}`).join(", ")}]`}, memory ${memory === undefined ? "off" : `${memory.identity} (+${memory.skills} memory skills, curation [${memory.curation.join(", ")}])`}`,
     )
-    return async () => {
-      await Promise.all(stops.map((stop) => stop()))
+    return () => {
+      for (const stop of stops) stop()
     }
   },
 })
