@@ -65,12 +65,55 @@ test("public browsing discovers a binary without touching BrowserSkill or launch
     const { omowright } = await loadOmowright()
     const blocked = await omowright.connectPipe({}).then(() => false, () => true)
     const auto = await omowright.connectPipe({ browserArgs: ["--user-data-dir=/fixture"] })
-    const explicit = await omowright.connectPipe({ browserPath: "/chosen" })
-    console.log(JSON.stringify({ blocked, auto: auto.browserPath === process.execPath, explicit }))
+    const explicit = await omowright.connectPipe({ browserPath: "/chosen", browserArgs: ["--user-data-dir=/fixture"] })
+    console.log(JSON.stringify({ blocked, auto: auto.browserPath === process.execPath, explicit: explicit.browserPath }))
   `])
-  expect(launch).toEqual({ blocked: true, auto: true, explicit: { browserPath: "/chosen" } })
+  expect(launch).toEqual({ blocked: true, auto: true, explicit: "/chosen" })
   expect(box.calls).toEqual([])
   expect(existsSync(box.cli)).toBe(false)
+})
+
+test.each(["darwin", "linux"])("owned browser launch isolates Keychain only on macOS (%s)", async (platform) => {
+  await using box = await sandbox()
+  const result = await box.run(["--input-type=module", "-e", `
+    import { loadOmowright } from "./omowright.mjs"
+    const { omowright } = await loadOmowright()
+    Object.defineProperty(process, "platform", { value: ${JSON.stringify(platform)} })
+    const home = process.env.HOME
+    const browserArgs = Object.freeze(["--headless", "--user-data-dir=/fixture"])
+    const auto = await omowright.connectPipe({ browserArgs })
+    const inherited = auto.spawnOptions?.env ?? process.env
+    const env = Object.freeze({ HOME: "/temporary-home", KEEP: "yes" })
+    const explicit = await omowright.connectPipe({
+      browserPath: "/chosen",
+      browserArgs: [...browserArgs, "--use-mock-keychain"],
+      spawnOptions: Object.freeze({ cwd: "/fixture", env }),
+    })
+    const noProfile = await omowright.connectPipe({ browserPath: "/chosen" }).then(
+      launch => launch.browserPath, () => "blocked",
+    )
+    const invalid = await Promise.all([
+      ["--user-data-dir="], ["--", ...browserArgs], [...browserArgs, "--user-data-dir="],
+    ].map(args => omowright.connectPipe({ browserArgs: args }).then(() => false, () => true)))
+    console.log(JSON.stringify({
+      args: auto.browserArgs, home: "HOME" in inherited ? inherited.HOME === home : "unset",
+      keptPath: inherited.PATH === process.env.PATH, parentUnchanged: process.env.HOME === home,
+      explicit, noProfile, invalid,
+    }))
+  `])
+  const mac = platform === "darwin"
+  const args = ["--headless", "--user-data-dir=/fixture"]
+  expect(result).toEqual({
+    args: mac ? [...args, "--use-mock-keychain"] : args,
+    home: mac ? "unset" : true, keptPath: true, parentUnchanged: true,
+    explicit: {
+      browserPath: "/chosen",
+      browserArgs: [...args, "--use-mock-keychain"],
+      spawnOptions: { cwd: "/fixture", env: mac ? { KEEP: "yes" } : { HOME: "/temporary-home", KEEP: "yes" } },
+    },
+    noProfile: mac ? "blocked" : "/chosen",
+    invalid: [true, true, true],
+  })
 })
 
 test("installation requires approval and a detected target before making changes", async () => {

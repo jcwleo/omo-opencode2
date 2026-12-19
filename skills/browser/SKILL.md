@@ -21,6 +21,12 @@ const { omowright } = await loadOmowright()
   It can start the installed daemon. If not ready, follow [automatic setup](references/install.md).
   Handle setup yourself; get one approval for missing software, not one per step.
 
+**macOS test launches:** isolate Chrome with a fresh `--user-data-dir`, not a temporary `HOME`.
+Use the loader's `connectPipe` even for headless diagnostics: it strips `HOME` from the child
+environment and adds `--use-mock-keychain`. For a necessary direct launch, apply the
+[same safeguards](references/owned-engine/README.md). If a Keychain prompt appears, stop
+the test and report it; do not retry, enter a password or change Keychain settings.
+
 ## Attached session
 
 Use a short, named, unfocused [session](references/commands.md) on the authorized instance.

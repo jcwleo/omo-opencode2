@@ -3,6 +3,13 @@
 Use a fresh profile for public pages or QA that does not require user state. Use an already
 installed browser binary; do not download one, clone profiles or attach to a listening browser.
 
+On macOS, keep `HOME` overrides scoped to build or server processes. A temporary home can
+make Chrome ask to create a login Keychain. Use the `connectPipe` wrapper from
+`scripts/omowright.mjs`, not the raw runtime. It protects both discovered and explicit binaries.
+If a test specifically requires the Chrome CLI (e.g. `--dump-dom`), use `env -u HOME` for
+that child and pass both `--use-mock-keychain` and `--user-data-dir=<fresh-task-directory>`.
+Never apply test flags to a personal profile. Stop on a Keychain prompt instead of relaunching.
+
 ```js
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"

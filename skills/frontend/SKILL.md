@@ -39,6 +39,8 @@ Treat borrowed references as examples, not gates: they cannot require new files,
 
 ## Verify the actual render
 
+For web tests, use `omo-browser` with a disposable profile. On macOS, keep temporary `HOME` overrides out of browser launches, including headless probes; they can trigger Keychain prompts.
+
 Run the selected `visual-qa` scope on the current build or exported artifact. Compare with a pre-edit capture when the task needs a baseline, and exercise the states that changed rather than inferring behavior from a static image. Check responsiveness, accessibility, and required content within scope. The optional [`check-draft-guard.ts`](scripts/perfection/check-draft-guard.ts) can flag common draft issues in changed files if Bun is already available; review findings in the context of project styles and user content.
 
 Fix and recheck relevant defects. Report what was verified and any concrete limits, including when the actual surface could not be rendered. No separate design review or fixed report is required by this skill.

@@ -38,6 +38,6 @@ export function detectBrowsers() {
   return [{ binary: join(home, "missing") }, { binary: process.execPath }]
 }
 
-export function connectPipe({ browserPath }) {
-  return { browserPath }
+export function connectPipe(options) {
+  return options
 }

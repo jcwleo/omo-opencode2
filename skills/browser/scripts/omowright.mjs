@@ -49,11 +49,23 @@ export async function loadOmowright(env = process.env, host = kernelHost()) {
     omowright: {
       ...omowright,
       async connectPipe({ browserPath, ...options } = {}) {
-        if (!browserPath && !options.browserArgs?.some((arg) => /^--user-data-dir=.+/.test(arg))) {
-          throw new Error("Automatic browser discovery requires a task-owned --user-data-dir.")
+        const mac = process.platform === "darwin"
+        const { browserArgs = [], spawnOptions } = options
+        if (!browserPath || mac) {
+          const profiles = browserArgs.filter((arg) => /^--user-data-dir(?:=|$)/.test(arg))
+          if (profiles.length !== 1 || !/^--user-data-dir=\S/.test(profiles[0]) || browserArgs.includes("--")) {
+            throw new Error("Pass one task-owned --user-data-dir=<path> without a '--' argument separator.")
+          }
         }
         browserPath ??= installedBrowser(omowright)
         if (!browserPath) throw new Error("No installed Chromium-family browser found. Supply an existing browserPath.")
+        if (mac) {
+          // A sandbox HOME can trigger a login Keychain creation prompt even in headless Chrome.
+          const env = { ...(spawnOptions?.env ?? process.env) }
+          delete env.HOME
+          options.spawnOptions = { ...spawnOptions, env }
+          options.browserArgs = [...browserArgs.filter((arg) => !/^--use-mock-keychain(?:=|$)/.test(arg)), "--use-mock-keychain"]
+        }
         return omowright.connectPipe({ ...options, browserPath })
       },
     },

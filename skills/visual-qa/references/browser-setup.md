@@ -54,6 +54,9 @@ try {
 
 The skill loader discovers installed Chromium-family browsers. Supply `browserPath` for a specific
 installed executable. Do not download a managed browser or set up BrowserSkill for isolated QA.
+On macOS, the loader adds `--use-mock-keychain` and removes the browser child's `HOME` override.
+Keep any temporary `HOME` confined to non-browser steps. Follow the [owned launch rules](../../browser/references/owned-engine/README.md)
+for direct CLI probes too. Stop on a Keychain prompt rather than repeating the capture.
 
 ## Attached engine (authenticated pages)
 
